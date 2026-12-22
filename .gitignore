@@ -1,0 +1,13 @@
+.env
+*.pem
+*.key
+__pycache__/
+.venv/
+.idea/
+.vscode/
+schema_check/
+sample_data/*.parquet
+*.parquet
+spark-warehouse/
+metastore_db/
+derby.log

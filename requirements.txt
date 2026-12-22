@@ -1,0 +1,6 @@
+pyspark
+delta-spark
+pyarrow
+boto3
+pytest
+python-dotenv
