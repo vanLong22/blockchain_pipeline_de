@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 .idea/
 .vscode/
+logs/ingestion/*.log
 schema_check/
 sample_data/*.parquet
 *.parquet
