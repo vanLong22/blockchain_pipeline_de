@@ -16,11 +16,17 @@
 | block_timestamp | timestamp[ns] | Thời điểm khối | UTC theo quy ước repository; schema Parquet không chứa thông tin múi giờ |
 | input_count | int64 | Số đầu vào | Không null trong mẫu; khớp len(inputs) trên các dòng có thể kiểm tra |
 | output_count | int64 | Số đầu ra | Không null; khớp len(outputs) trên toàn bộ mẫu |
-| input_value | double | Tổng giá trị đầu vào | BTC; null ở 133 giao dịch coinbase trong mẫu |
-| output_value | double | Tổng giá trị đầu ra | BTC; giá trị 0 xuất hiện 346 dòng |
-| fee | double | Phí giao dịch | BTC; không âm trong mẫu; null ở 133 giao dịch coinbase, không có coinbase fee bằng 0 |
+| input_value | double | Tổng giá trị đầu vào | Nguồn: BTC; Silver: decimal(20,8) BTC; null ở 133 giao dịch coinbase trong mẫu |
+| output_value | double | Tổng giá trị đầu ra | Nguồn: BTC; Silver: decimal(20,8) BTC; giá trị 0 xuất hiện 346 dòng |
+| fee | double | Phí giao dịch | Nguồn: BTC; Silver: decimal(20,8) BTC; null ở 133 giao dịch coinbase trong mẫu |
 | is_coinbase | bool | Giao dịch thưởng cho thợ đào | Loại khỏi phân tích phí |
 | inputs | list<struct> | Danh sách đầu vào | address, index, required_signatures, script_asm, script_hex, sequence, spent_output_index, spent_transaction_hash, txinwitness, type, value; null ở 133 giao dịch coinbase |
 | outputs | list<struct> | Danh sách đầu ra | address, index, required_signatures, script_asm, script_hex, type, value |
 | date | string | Ngày phân vùng của nguồn | Khớp ngày UTC của block_timestamp trên toàn bộ mẫu; ép sang kiểu date ở silver |
 | last_modified | timestamp[ns] | Thời điểm file được ghi | Dùng đối chiếu lần nạp |
+
+## Quy tắc kiểu dữ liệu ở Silver
+
+- Chuyển `fee`, `input_value`, `output_value` và trường `value` lồng trong `inputs`/`outputs` sang `decimal(20,8)` theo đơn vị BTC. Độ chính xác 8 chữ số thập phân biểu diễn được 1 satoshi (0,00000001 BTC).
+- Chuyển `date` từ chuỗi sang `DateType`.
+- Loại bỏ `script_hex` và `script_asm` khỏi `inputs`/`outputs`, cùng `txinwitness` khỏi `inputs`. Mảng `inputs`/`outputs` sau khi bỏ các trường nặng vẫn được giữ trong `silver.transactions` để kiểm tra số phần tử, đồng thời bung thành `silver.tx_inputs` và `silver.tx_outputs`.
