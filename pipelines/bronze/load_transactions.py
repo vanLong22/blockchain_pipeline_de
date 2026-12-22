@@ -27,9 +27,10 @@ def load_transactions(
     raw_df = spark.read.schema(TRANSACTIONS_SCHEMA).parquet(source_path)
     source_file_col = (
         col("_metadata.file_path")
-        if "_metadata" in raw_df.columns
+        if os.getenv("DATABRICKS_RUNTIME_VERSION")
         else input_file_name()
     )
+
 
     transactions = (
         raw_df.withColumn("date", lit(date_str))
