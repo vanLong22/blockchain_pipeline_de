@@ -1,0 +1,28 @@
+CREATE SCHEMA IF NOT EXISTS ops;
+
+CREATE TABLE IF NOT EXISTS ops.pipeline_runs (
+    run_id STRING NOT NULL,
+    task_name STRING NOT NULL,
+    process_date DATE NOT NULL,
+    rows_in BIGINT NOT NULL,
+    rows_out BIGINT NOT NULL,
+    rows_quarantined BIGINT NOT NULL,
+    duration_seconds DOUBLE NOT NULL,
+    status STRING NOT NULL
+)
+USING DELTA;
+
+CREATE TABLE IF NOT EXISTS ops.dq_results (
+    run_id STRING NOT NULL,
+    task_name STRING NOT NULL,
+    process_date DATE NOT NULL,
+    rule_name STRING NOT NULL,
+    table_name STRING NOT NULL,
+    failed_rows BIGINT NOT NULL,
+    total_rows BIGINT NOT NULL,
+    threshold BIGINT NOT NULL,
+    passed BOOLEAN NOT NULL,
+    severity STRING NOT NULL,
+    recorded_at TIMESTAMP NOT NULL
+)
+USING DELTA;
