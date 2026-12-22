@@ -54,7 +54,7 @@ Luồng xử lý được chia thành ba lớp dữ liệu chính:
 
 | Tầng | Nhiệm vụ | Grain |
 |---|---|---|
-| Bronze | Giữ dữ liệu nguyên bản cùng tên file và thời điểm nạp | Một dòng giao dịch trên một lần nạp |
+| Bronze | Giữ dữ liệu nguyên bản cùng tên file và thời điểm nạp | Một dòng trên mỗi txid/ngày; nạp lại thay thế partition ngày đó |
 | Silver | Chuẩn hóa kiểu dữ liệu, làm sạch giao dịch và tách inputs/outputs | transactions theo txid; tx_inputs và tx_outputs theo txid cộng index |
 | Gold | Cung cấp bảng fact, dimension và các chỉ số phục vụ phân tích | Theo grain của bảng fact hoặc metric, cụ thể theo ngày hoặc giờ |
 
@@ -129,7 +129,19 @@ Các chỉ số dùng chung cho báo cáo:
 
 Múi giờ chuẩn là UTC. Sau khi explode outputs hoặc inputs, tổng phải được kiểm tra để tránh nhân đôi giao dịch trước khi tính chỉ số cấp giao dịch.
 
-## 7. Phạm vi và giới hạn
+## 7. Nạp một partition ngày vào Bronze
+
+Chạy lệnh sau từ thư mục gốc repository, với `S3_BUCKET` và `AWS_REGION` đã cấu hình trong `.env`:
+
+```powershell
+python -m pipelines.bronze.load_transactions --date 2026-12-19
+```
+
+Pipeline đọc `s3a://<S3_BUCKET>/v1.0/btc/transactions/date=<YYYY-MM-DD>/` bằng `TRANSACTIONS_SCHEMA`, giữ nguyên các giá trị nghiệp vụ và chỉ bổ sung `source_file` cùng `ingested_at`. Kết quả được ghi vào bảng `bronze.transactions`, tại `s3a://<S3_BUCKET>/bronze/transactions`, phân vùng theo `date`. Chạy lại cùng ngày sẽ thay thế partition ngày đó.
+
+Môi trường chạy cần có phiên bản PySpark tương thích với Delta Lake, cùng Hadoop S3A và thông tin xác thực AWS được cấu hình bên ngoài mã nguồn.
+
+## 8. Phạm vi và giới hạn
 
 - Dữ liệu không có thời điểm phát giao dịch vào mempool, nên không đo được thời gian chờ xác nhận.
 - Dữ liệu không có giá USD nên không kết luận về giá thị trường.
