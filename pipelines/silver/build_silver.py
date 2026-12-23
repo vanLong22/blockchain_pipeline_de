@@ -8,10 +8,11 @@ from typing import NamedTuple, Optional
 from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
+from pyspark.sql.types import DecimalType, DoubleType
 from pyspark.sql.window import Window
-from pyspark.sql.types import DecimalType
 
 from ops.record_run import record_run, require_ops_tables
+from pipelines.common.schema import SILVER_TRANSACTION_COLUMNS
 
 
 BRONZE_TABLE = "bronze.transactions"
@@ -20,6 +21,8 @@ SILVER_INPUTS_TABLE = "silver.tx_inputs"
 SILVER_OUTPUTS_TABLE = "silver.tx_outputs"
 SILVER_QUARANTINE_TABLE = "silver.quarantine"
 MONEY_TYPE = DecimalType(20, 8)
+MONEY_COLUMNS = ("fee", "input_value", "output_value")
+ALLOWED_MONEY_INPUT_TYPES = (DoubleType(), MONEY_TYPE)
 
 
 class SilverFrames(NamedTuple):
@@ -38,6 +41,8 @@ def _require_source_columns(dataframe: DataFrame) -> None:
         "date",
         "block_timestamp",
         "fee",
+        "input_value",
+        "output_value",
         "is_coinbase",
         "input_count",
         "inputs",
@@ -49,6 +54,21 @@ def _require_source_columns(dataframe: DataFrame) -> None:
     missing = sorted(required - set(dataframe.columns))
     if missing:
         raise ValueError(f"bronze.transactions is missing columns: {missing}")
+
+    unexpected = sorted(set(dataframe.columns) - set(SILVER_TRANSACTION_COLUMNS))
+    if unexpected:
+        raise ValueError(
+            f"bronze.transactions contains unexpected columns: {unexpected}"
+        )
+
+    for column_name in MONEY_COLUMNS:
+        actual_type = dataframe.schema[column_name].dataType
+        if actual_type not in ALLOWED_MONEY_INPUT_TYPES:
+            allowed = ", ".join(t.simpleString() for t in ALLOWED_MONEY_INPUT_TYPES)
+            raise ValueError(
+                f"bronze.transactions column '{column_name}' has type "
+                f"'{actual_type.simpleString()}'; expected one of: {allowed}"
+            )
 
 
 def _input_array_without_heavy_fields():
@@ -168,7 +188,7 @@ def transform_bronze_partition(
         .withColumn("outputs", _output_array_without_heavy_fields())
     )
 
-    transactions = valid
+    transactions = valid.select(*SILVER_TRANSACTION_COLUMNS)
     tx_inputs = (
         valid.select(
             "txid",
@@ -353,4 +373,3 @@ if __name__ == "__main__":
     exit_code = main()
     if exit_code:
         raise SystemExit(exit_code)
-

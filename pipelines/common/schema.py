@@ -82,3 +82,13 @@ TRANSACTIONS_SCHEMA = StructType(
         ),
     ]
 )
+
+
+BRONZE_METADATA_FIELDS = (
+    StructField("source_file", StringType(), nullable=True),
+    StructField("ingested_at", TimestampType(), nullable=True),
+)
+
+SILVER_TRANSACTION_COLUMNS = tuple(
+    field.name for field in (*TRANSACTIONS_SCHEMA.fields, *BRONZE_METADATA_FIELDS)
+)

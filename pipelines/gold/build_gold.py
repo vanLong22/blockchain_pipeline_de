@@ -135,9 +135,9 @@ def build_gold_frames(
     metrics_daily = daily_aggregates.withColumn(
         "coinbase_share",
         (
-            F.col("coinbase_tx_count").cast(PERCENT_TYPE)
-            * F.lit(100).cast(PERCENT_TYPE)
-            / F.col("tx_count_daily").cast(PERCENT_TYPE)
+            F.col("coinbase_tx_count").cast("double")
+            * F.lit(100.0)
+            / F.col("tx_count_daily").cast("double")
         ).cast(PERCENT_TYPE),
     )
 
