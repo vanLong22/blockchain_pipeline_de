@@ -54,9 +54,9 @@ Luồng xử lý được chia thành ba lớp dữ liệu chính:
 
 | Tầng | Nhiệm vụ | Grain |
 |---|---|---|
-| Bronze | Giữ dữ liệu nguyên bản cùng tên file và thời điểm nạp | Một dòng trên mỗi txid/ngày; nạp lại thay thế partition ngày đó |
+| Bronze | Giữ dữ liệu nguyên bản cùng tên file và thời điểm nạp | Một dòng trên mỗi txid/ngày; MERGE theo `(date, txid)` |
 | Silver | Chuẩn hóa kiểu dữ liệu, làm sạch giao dịch và tách inputs/outputs | transactions theo txid; tx_inputs và tx_outputs theo txid cộng index |
-| Gold | Cung cấp bảng fact, dimension và các chỉ số phục vụ phân tích | Theo grain của bảng fact hoặc metric, cụ thể theo ngày hoặc giờ |
+| Gold | Cung cấp fact, dimension và các chỉ số phục vụ phân tích | fact theo `(date, txid)`; dimension theo `date`; metric theo ngày, giờ UTC hoặc `(date, script_type)` |
 
 Tầng vận hành lưu pipeline_runs và dq_results để theo dõi lần chạy, dữ liệu lỗi và kết quả kiểm tra chất lượng. Agent chỉ được phép đọc log và dữ liệu vận hành để đề xuất chẩn đoán, không trực tiếp thay đổi dữ liệu nguồn.
 
@@ -94,9 +94,9 @@ Giao dịch blockchain theo ngày
   -> Gold:
       -> fact_transactions: grain một giao dịch
       -> dim_date: grain một ngày
-      -> dim_script_type: grain một loại script
       -> metrics_daily: grain một ngày
-      -> metrics_hourly: grain một giờ UTC
+      -> metrics_hourly: grain (ngày, giờ UTC)
+      -> fee_rate_by_script_type: grain (ngày, loại script)
   -> Dashboard hoặc báo cáo
 ```
 
@@ -117,17 +117,17 @@ Các chỉ số dùng chung cho báo cáo:
 
 | Chỉ số | Công thức hoặc ý nghĩa |
 |---|---|
-| fee_rate | fee chia cho virtual_size; chỉ tính khi không phải coinbase và virtual_size lớn hơn 0 |
+| fee_rate | fee chia cho virtual_size; đơn vị BTC/vB; chỉ tính khi không phải coinbase và virtual_size lớn hơn 0 |
 | median_fee_rate_daily | Trung vị fee_rate theo date |
 | p25/p75_fee_rate_daily | Phân vị 25 và 75 của fee_rate theo date |
 | tx_count_daily | Số txid theo ngày; có thể tách coinbase |
 | avg_virtual_size | Trung bình virtual_size |
 | avg_input_count | Trung bình input_count cho giao dịch không phải coinbase |
-| coinbase_share | Số coinbase chia cho tổng số giao dịch |
+| coinbase_share | 100 nhân số coinbase chia cho tổng số giao dịch |
 | fee_rate_by_hour | Trung bình fee_rate theo giờ UTC của block_timestamp |
 | fee_rate_by_script_type | Trung bình fee_rate theo loại trong outputs.type, tách riêng để tránh nhân dòng |
 
-Múi giờ chuẩn là UTC. Sau khi explode outputs hoặc inputs, tổng phải được kiểm tra để tránh nhân đôi giao dịch trước khi tính chỉ số cấp giao dịch.
+Múi giờ chuẩn là UTC. Null không được thay bằng 0. Các phân vị là xấp xỉ (`percentile_approx`, accuracy 10000). Bảng theo loại script khử trùng cặp `(date, txid, script_type)` trước khi nối fact để mỗi giao dịch chỉ đóng góp một lần cho mỗi loại.
 
 ## 7. Nạp một partition ngày vào Bronze
 
@@ -137,11 +137,19 @@ Chạy lệnh sau từ thư mục gốc repository, với `S3_BUCKET` và `AWS_R
 python -m pipelines.bronze.load_transactions --date 2026-12-19
 ```
 
-Pipeline đọc `s3a://<S3_BUCKET>/v1.0/btc/transactions/date=<YYYY-MM-DD>/` bằng `TRANSACTIONS_SCHEMA`, giữ nguyên các giá trị nghiệp vụ và chỉ bổ sung `source_file` cùng `ingested_at`. Kết quả được ghi vào bảng `bronze.transactions`, tại `s3a://<S3_BUCKET>/bronze/transactions`, phân vùng theo `date`. Chạy lại cùng ngày sẽ thay thế partition ngày đó.
+Pipeline đọc `s3a://<S3_BUCKET>/v1.0/btc/transactions/date=<YYYY-MM-DD>/` bằng `TRANSACTIONS_SCHEMA`, giữ nguyên các giá trị nghiệp vụ và chỉ bổ sung `source_file` cùng `ingested_at`. Kết quả được ghi vào bảng `bronze.transactions`, tại `s3a://<S3_BUCKET>/bronze/transactions`, phân vùng theo `date`. MERGE theo `(date, txid)` cập nhật khóa trùng và thêm khóa mới; dòng không có trong batch mới được giữ lại.
 
 Môi trường chạy cần có phiên bản PySpark tương thích với Delta Lake, cùng Hadoop S3A và thông tin xác thực AWS được cấu hình bên ngoài mã nguồn.
 
-## 8. Phạm vi và giới hạn
+## 8. Tạo các bảng Gold cho một ngày
+
+```powershell
+python -m pipelines.gold.build_gold --date 2026-12-19
+```
+
+Pipeline đọc `silver.transactions` và `silver.tx_outputs`, sau đó ghi `gold.fact_transactions`, `gold.dim_date`, `gold.metrics_daily`, `gold.metrics_hourly` và `gold.fee_rate_by_script_type` vào các đường dẫn tương ứng dưới `s3a://<S3_BUCKET>/gold/`. Khi chạy lại, pipeline thay partition của ngày đó ở từng bảng Gold.
+
+## 9. Phạm vi và giới hạn
 
 - Dữ liệu không có thời điểm phát giao dịch vào mempool, nên không đo được thời gian chờ xác nhận.
 - Dữ liệu không có giá USD nên không kết luận về giá thị trường.
