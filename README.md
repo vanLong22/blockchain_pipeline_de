@@ -149,7 +149,17 @@ python -m pipelines.gold.build_gold --date 2026-12-19
 
 Pipeline đọc `silver.transactions` và `silver.tx_outputs`, sau đó ghi `gold.fact_transactions`, `gold.dim_date`, `gold.metrics_daily`, `gold.metrics_hourly` và `gold.fee_rate_by_script_type` vào các đường dẫn tương ứng dưới `s3a://<S3_BUCKET>/gold/`. Khi chạy lại, pipeline thay partition của ngày đó ở từng bảng Gold.
 
-## 9. Phạm vi và giới hạn
+## 9. Kiểm tra chất lượng Gold
+
+Sau khi tạo các bảng Gold, chạy kiểm tra cho khoảng ngày cần xác nhận:
+
+```powershell
+python -m pipelines.quality.gold_checks --start-date 2026-12-19 --end-date 2026-12-19
+```
+
+Các kết quả được ghi vào `ops.quality_results`. Trước lần chạy đầu, tạo bảng vận hành bằng `ops/sql/create_ops_tables.sql`. Lỗi severity `error` làm task thất bại; biến động ngày qua ngày vượt ngưỡng chỉ được ghi log với severity `warn`. Có thể cấu hình `--max-fee-rate` (BTC/vB, mặc định `0.00001`) và `--deviation-threshold-percent` (mặc định `50`). Khi cần retry idempotent cùng một lần chạy, truyền lại cùng `--run-id`.
+
+## 10. Phạm vi và giới hạn
 
 - Dữ liệu không có thời điểm phát giao dịch vào mempool, nên không đo được thời gian chờ xác nhận.
 - Dữ liệu không có giá USD nên không kết luận về giá thị trường.
