@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col, current_timestamp, input_file_name, lit
 
+from pipelines.common.io import merge_delta_by_keys
 from pipelines.common.schema import TRANSACTIONS_SCHEMA
 
 
@@ -20,7 +21,7 @@ def load_transactions(
     source_path: str,
     delta_path: str,
 ) -> DataFrame:
-    """Load one source partition and replace that date in bronze.transactions."""
+    """Load one source partition and merge it into bronze.transactions."""
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     date_str = partition_date.isoformat()
 
@@ -30,8 +31,6 @@ def load_transactions(
         if os.getenv("DATABRICKS_RUNTIME_VERSION")
         else input_file_name()
     )
-
-
     transactions = (
         raw_df.withColumn("date", lit(date_str))
         .withColumn("source_file", source_file_col)
@@ -44,12 +43,12 @@ def load_transactions(
         )
 
     spark.sql("CREATE DATABASE IF NOT EXISTS bronze")
-    (
-        transactions.write.format("delta")
-        .mode("overwrite")
-        .option("replaceWhere", f"date = '{date_str}'")
-        .partitionBy("date")
-        .save(delta_path)
+    merge_delta_by_keys(
+        spark,
+        transactions,
+        delta_path,
+        match_columns=("date", "txid"),
+        partition_columns=("date",),
     )
     spark.sql(
         f"CREATE TABLE IF NOT EXISTS {TABLE_NAME} "

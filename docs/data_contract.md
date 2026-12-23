@@ -19,6 +19,10 @@
 - Thêm cột mới: cho phép ở bronze, cần xem xét ở silver.
 - Đổi tên/kiểu cột hoặc bỏ cột: chặn, cảnh báo và ghi vào runbook.
 
+## Ghi dữ liệu Bronze
+
+`bronze.transactions` được MERGE theo khóa `(date, txid)`: nạp lại cùng batch không tạo thêm dòng cho cùng khóa; dữ liệu đến muộn cập nhật dòng trùng khóa và thêm khóa mới. Batch có khóa `(date, txid)` trùng sẽ bị từ chối, không tự ý loại dòng. Theo ngữ nghĩa upsert-only, dòng đã có nhưng không xuất hiện trong batch mới vẫn được giữ lại.
+
 ## Quy tắc Silver và quarantine
 
 Mỗi lần chạy Silver xử lý một ngày. `silver.transactions` có grain `(date, txid)`, `silver.tx_inputs` và `silver.tx_outputs` có grain `(txid, index)`. Chạy lại cùng ngày phải thay thế partition của ngày đó trong cả ba bảng và `silver.quarantine`.
