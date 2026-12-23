@@ -16,6 +16,6 @@ Bucket công khai (chỉ đọc) -> S3 của bạn (landing/bronze thô)
 ## Tầng dữ liệu
 | Tầng | Nội dung | Grain |
 |---|---|---|
-| Bronze | Dữ liệu nguyên bản + tên file + thời điểm nạp | 1 dòng/txid/ngày; nạp lại sẽ thay thế partition ngày đó |
+| Bronze | Dữ liệu nguyên bản + tên file + thời điểm nạp | 1 dòng/txid/ngày; MERGE theo `(date, txid)` |
 | Silver | transactions, tx_inputs, tx_outputs đã ép kiểu | txid (transactions); txid+index (inputs/outputs) |
-| Gold | fact_transactions, dim_date, dim_script_type, metrics_daily, metrics_hourly | xem metrics.md |
+| Gold | fact_transactions, dim_date, metrics_daily, metrics_hourly, fee_rate_by_script_type | xem metrics.md |
