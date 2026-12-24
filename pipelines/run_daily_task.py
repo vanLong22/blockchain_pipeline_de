@@ -1,0 +1,95 @@
+"""Run one existing pipeline stage over a job-provided inclusive date range."""
+
+import argparse
+import os
+from datetime import date, timedelta
+
+from dotenv import load_dotenv
+from decimal import Decimal
+
+
+def _dates(start_date: date, end_date: date):
+    if end_date < start_date:
+        raise ValueError("end_date must be on or after start_date")
+    current = start_date
+    while current <= end_date:
+        yield current
+        current += timedelta(days=1)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--task-key",
+        required=True,
+        choices=(
+            "bronze",
+            "silver",
+            "silver_quality_checks",
+            "gold",
+            "gold_quality_checks",
+        ),
+    )
+    parser.add_argument("--start-date", required=True, type=date.fromisoformat)
+    parser.add_argument("--end-date", required=True, type=date.fromisoformat)
+    parser.add_argument("--bucket", required=True)
+    parser.add_argument("--region", required=True)
+    parser.add_argument("--max-fee-rate", type=Decimal, default=None,)
+
+    args = parser.parse_args(argv)
+
+    load_dotenv()
+    region = args.region.strip()
+    bucket = args.bucket.removeprefix("s3://").removeprefix("s3a://").rstrip("/")
+
+    from pipelines.bronze.load_transactions import _build_spark_session
+
+    spark = _build_spark_session(region)
+    try:
+        if args.task_key == "bronze":
+            from pipelines.bronze.load_transactions import load_transactions
+
+            for process_date in _dates(args.start_date, args.end_date):
+                load_transactions(
+                    spark,
+                    process_date,
+                    f"s3a://{bucket}/v1.0/btc/transactions/date={process_date}/",
+                    f"s3a://{bucket}/bronze/transactions",
+                )
+        elif args.task_key == "silver":
+            from pipelines.silver.build_silver import build_silver_for_date
+
+            for process_date in _dates(args.start_date, args.end_date):
+                build_silver_for_date(spark, process_date, bucket)
+        elif args.task_key == "silver_quality_checks":
+            from pipelines.silver.silver_quality_checks import run_checks_for_date
+
+            for process_date in _dates(args.start_date, args.end_date):
+                run_checks_for_date(spark, process_date)
+        elif args.task_key == "gold":
+            from pipelines.gold.build_gold import build_gold_for_date
+
+            for process_date in _dates(args.start_date, args.end_date):
+                build_gold_for_date(spark, process_date, bucket)
+        else:
+            from pipelines.quality.gold_quality_checks import (
+                DEFAULT_MAX_FEE_RATE,
+                run_gold_quality_checks,
+            )
+
+            max_fee_rate = (
+                args.max_fee_rate
+                if args.max_fee_rate is not None
+                else DEFAULT_MAX_FEE_RATE
+            )
+            run_gold_quality_checks(spark, args.start_date, args.end_date, max_fee_rate=max_fee_rate,)
+    finally:
+        if not os.getenv("DATABRICKS_RUNTIME_VERSION"):
+            spark.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    exit_code = main()
+    if exit_code:
+        raise SystemExit(exit_code)

@@ -14,7 +14,7 @@ from pyspark.sql.types import DecimalType
 
 from pipelines.common.schema import TRANSACTIONS_SCHEMA
 from pipelines.gold.build_gold import build_gold_frames
-from pipelines.quality.gold_checks import (
+from pipelines.quality.gold_quality_checks import (
     DEFAULT_MAX_FEE_RATE,
     DEFAULT_DEVIATION_THRESHOLD_PERCENT,
     FEE_RATE_BY_SCRIPT_TYPE_TABLE,

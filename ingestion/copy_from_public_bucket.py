@@ -211,6 +211,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Execute real server-side copy",
     )
     parser.add_argument(
+        "--enabled",
+        choices=("true", "false"),
+        default="true",
+        help="Skip all S3 access when the optional copy stage is disabled",
+    )
+    parser.add_argument("--destination-bucket")
+    parser.add_argument("--region")
+    parser.add_argument(
         "--manifest-prefix",
         default="manifests/copy_from_public_bucket",
     )
@@ -224,6 +232,11 @@ def _run(
     load_dotenv()
     parser = build_parser()
     parsed = parser.parse_args(argv)
+    if parsed.enabled == "false":
+        if logger:
+            logger.info("copy_disabled no_source_or_destination_access=true")
+        print(json.dumps({"copy_enabled": False, "copied_count": 0}))
+        return 0
     if logger:
         logger.info(
             "run_parameters start_date=%s end_date=%s dry_run=%s",
@@ -237,13 +250,24 @@ def _run(
     if not parsed.dry_run and not parsed.execute:
         parsed.dry_run = True
 
-    destination_uri = os.getenv("S3_BUCKET", "").strip()
+    destination_uri = (
+        parsed.destination_bucket or os.getenv("S3_BUCKET", "")
+    ).strip()
     if not destination_uri:
-        parser.error("S3_BUCKET is required in .env")
+        parser.error("--destination-bucket or S3_BUCKET is required")
     destination_bucket, _ = parse_s3_uri(destination_uri)
 
+    region = (parsed.region or os.getenv("AWS_REGION", "")).strip()
+    if not region:
+        parser.error("--region or AWS_REGION is required")
     try:
-        validate_environment(destination_bucket)
+        if region != SOURCE_REGION:
+            raise ValueError(
+                f"Target region must be {SOURCE_REGION} for same-region server-side copy; "
+                f"AWS_REGION is {region}"
+            )
+        if destination_bucket == SOURCE_BUCKET:
+            raise ValueError("Destination bucket must not be the public source bucket")
     except ValueError as exc:
         parser.error(str(exc))
 

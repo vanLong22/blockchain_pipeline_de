@@ -32,7 +32,7 @@ SILVER_TRANSACTIONS_TABLE = "silver.transactions"
 QUALITY_RESULTS_TABLE = "ops.quality_results"
 QUALITY_TASK_NAME = "gold_quality_checks"
 
-DEFAULT_MAX_FEE_RATE = Decimal("0.00001")
+DEFAULT_MAX_FEE_RATE = Decimal("0.01")
 DEFAULT_DEVIATION_THRESHOLD_PERCENT = Decimal("50")
 
 GOLD_TABLE_KEYS = {

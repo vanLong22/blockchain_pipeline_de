@@ -1,0 +1,43 @@
+bundle:
+  name: btc_lakehouse
+
+include:
+  - resources/jobs/*.yml
+
+variables:
+  workspace_host:
+    description: Databricks workspace URL for the selected target.
+    default: https://dbc-8d83f9f8-3e68.cloud.databricks.com
+  alert_email:
+    description: Email address that receives job failure notifications.
+  enable_copy:
+    description: Run the public bucket copy task before Bronze.
+    default: "true"
+  s3_bucket:
+    description: Destination bucket that contains landing, Bronze, Silver, and Gold data.
+    default: blockchain-data-de
+  aws_region:
+    description: AWS region for the destination bucket and Spark S3A access.
+    default: us-east-2
+  schedule_pause_status:
+    description: Keep the scheduled job paused until explicitly enabled.
+    default: PAUSED
+  max_fee_rate:
+    description: Maximum plausible fee rate in BTC/vB for Gold quality checks.
+    default: "0.01"
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: ${var.workspace_host}
+    variables:
+      schedule_pause_status: PAUSED
+
+  prod:
+    mode: production
+    workspace:
+      host: ${var.workspace_host}
+    variables:
+      schedule_pause_status: UNPAUSED
