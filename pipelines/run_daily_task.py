@@ -1,5 +1,3 @@
-"""Run one existing pipeline stage over a job-provided inclusive date range."""
-
 import argparse
 import os
 from datetime import date, timedelta
@@ -7,7 +5,9 @@ from decimal import Decimal
 
 from dotenv import load_dotenv
 
-from ingestion.copy_from_public_bucket import _ensure_aws_credentials_from_databricks_secrets
+from ingestion.copy_from_public_bucket import (
+    _ensure_aws_credentials_from_databricks_secrets,
+)
 
 
 def _dates(start_date: date, end_date: date):
