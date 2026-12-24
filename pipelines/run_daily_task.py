@@ -1,11 +1,13 @@
-"""Run one existing pipeline stage over a job-provided inclusive date range."""
-
 import argparse
 import os
 from datetime import date, timedelta
 from decimal import Decimal
 
 from dotenv import load_dotenv
+
+from ingestion.copy_from_public_bucket import (
+    _ensure_aws_credentials_from_databricks_secrets,
+)
 
 
 def _dates(start_date: date, end_date: date):
@@ -44,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from pipelines.bronze.load_transactions import _build_spark_session
 
+    _ensure_aws_credentials_from_databricks_secrets()
     spark = _build_spark_session(region)
     try:
         if args.task_key == "bronze":

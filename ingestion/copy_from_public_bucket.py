@@ -227,6 +227,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ensure_aws_credentials_from_databricks_secrets() -> None:
+    if os.getenv("AWS_ACCESS_KEY_ID") and os.getenv("AWS_SECRET_ACCESS_KEY"):
+        return
+    if not os.getenv("DATABRICKS_RUNTIME_VERSION"):
+        return
+    from databricks.sdk import WorkspaceClient
+
+    scope = os.getenv("DATABRICKS_SECRET_SCOPE", "btc-lakehouse")
+    client = WorkspaceClient()
+    os.environ["AWS_ACCESS_KEY_ID"] = client.dbutils.secrets.get(
+        scope=scope,
+        key="aws_access_key_id",
+    )
+    os.environ["AWS_SECRET_ACCESS_KEY"] = client.dbutils.secrets.get(
+        scope=scope,
+        key="aws_secret_access_key",
+    )
+
+
 def _run(
     argv: list[str] | None = None,
     logger: logging.Logger | None = None,
@@ -278,7 +297,9 @@ def _run(
         region_name=SOURCE_REGION,
         config=Config(signature_version=UNSIGNED),
     )
+    _ensure_aws_credentials_from_databricks_secrets()
     signed_destination = boto3.client("s3", region_name=SOURCE_REGION)
+
 
     if logger:
         logger.info(
