@@ -34,13 +34,13 @@ targets:
     mode: development
     default: true
     workspace:
-      host: ${var.workspace_host}
+      host: https://dbc-8d83f9f8-3e68.cloud.databricks.com
     variables:
       schedule_pause_status: PAUSED
 
   prod:
     mode: production
     workspace:
-      host: ${var.workspace_host}
+      host: https://dbc-8d83f9f8-3e68.cloud.databricks.com
     variables:
       schedule_pause_status: UNPAUSED
