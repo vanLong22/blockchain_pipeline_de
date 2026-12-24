@@ -1,0 +1,142 @@
+resources:
+  jobs:
+    daily_pipeline:
+      name: btc-lakehouse-daily-${bundle.target}
+      max_concurrent_runs: 1
+
+      parameters:
+        - name: start_date
+          default: "{{job.start_time.iso_date}}"
+        - name: end_date
+          default: "{{job.start_time.iso_date}}"
+
+      schedule:
+        quartz_cron_expression: "0 0 0 * * ?"
+        timezone_id: UTC
+        pause_status: ${var.schedule_pause_status}
+
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      environments:
+        - environment_key: serverless
+          spec:
+            environment_version: "4"
+            dependencies:
+              - boto3
+              - python-dotenv
+
+      tasks:
+        - task_key: copy_from_public_bucket
+          run_if: ALL_SUCCESS
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          max_retry_duration_millis: 3600000
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../ingestion/copy_from_public_bucket.py
+            parameters:
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --enabled
+              - ${var.enable_copy}
+              - --destination-bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+              - --execute
+
+        - task_key: bronze
+          depends_on:
+            - task_key: copy_from_public_bucket
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../pipelines/run_daily_task.py
+            parameters:
+              - --task-key
+              - bronze
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../pipelines/run_daily_task.py
+            parameters:
+              - --task-key
+              - silver
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+
+        - task_key: silver_quality_checks
+          depends_on:
+            - task_key: silver
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../pipelines/run_daily_task.py
+            parameters:
+              - --task-key
+              - silver_quality_checks
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+
+        - task_key: gold
+          depends_on:
+            - task_key: silver_quality_checks
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../pipelines/run_daily_task.py
+            parameters:
+              - --task-key
+              - gold
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+
+        - task_key: gold_quality_checks
+          depends_on:
+            - task_key: gold
+          environment_key: serverless
+          spark_python_task:
+            python_file: ../../pipelines/run_daily_task.py
+            parameters:
+              - --task-key
+              - gold_quality_checks
+              - --start-date
+              - "{{job.parameters.start_date}}"
+              - --end-date
+              - "{{job.parameters.end_date}}"
+              - --bucket
+              - ${var.s3_bucket}
+              - --region
+              - ${var.aws_region}
+              - --max-fee-rate
+              - ${var.max_fee_rate}
