@@ -224,6 +224,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--manifest-prefix",
         default="manifests/copy_from_public_bucket",
     )
+    parser.add_argument(
+        "--date-offset-days",
+        type=int,
+        default=0,
+        help="Shift start_date and end_date by this number of days (e.g. -1 for yesterday UTC)",
+    )
+
     return parser
 
 
@@ -253,6 +260,10 @@ def _run(
     load_dotenv()
     parser = build_parser()
     parsed = parser.parse_args(argv)
+    if parsed.date_offset_days:
+        delta = timedelta(days=parsed.date_offset_days)
+        parsed.start_date += delta
+        parsed.end_date += delta
     if parsed.enabled == "false":
         if logger:
             logger.info("copy_disabled no_source_or_destination_access=true")
