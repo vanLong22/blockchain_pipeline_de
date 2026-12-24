@@ -21,7 +21,6 @@ from pipelines.common.io import merge_delta_by_keys
 from pipelines.common.schema import INPUT_SCHEMA, OUTPUT_SCHEMA, TRANSACTIONS_SCHEMA
 from pipelines.silver.build_silver import transform_bronze_partition
 
-
 PROCESS_DATE = date(2026, 12, 19)
 DATE_STRING = PROCESS_DATE.isoformat()
 BRONZE_SCHEMA = (

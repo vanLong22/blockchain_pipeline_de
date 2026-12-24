@@ -3,9 +3,9 @@
 import argparse
 import os
 from datetime import date, timedelta
+from decimal import Decimal
 
 from dotenv import load_dotenv
-from decimal import Decimal
 
 
 def _dates(start_date: date, end_date: date):

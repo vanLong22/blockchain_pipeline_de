@@ -3,9 +3,9 @@ import json
 import logging
 import os
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Iterable
 
 from delta.tables import DeltaTable
 from dotenv import load_dotenv
@@ -20,7 +20,6 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-
 logger = logging.getLogger(__name__)
 
 FACT_TRANSACTIONS_TABLE = "gold.fact_transactions"
@@ -33,7 +32,7 @@ QUALITY_RESULTS_TABLE = "ops.quality_results"
 QUALITY_TASK_NAME = "gold_quality_checks"
 
 DEFAULT_MAX_FEE_RATE = Decimal("0.01")
-DEFAULT_DEVIATION_THRESHOLD_PERCENT = Decimal("50")
+DEFAULT_DEVIATION_THRESHOLD_PERCENT = Decimal(50)
 
 GOLD_TABLE_KEYS = {
     FACT_TRANSACTIONS_TABLE: ("date", "txid"),
@@ -503,7 +502,7 @@ def write_quality_results(
             "Review and run ops/sql/create_ops_tables.sql before this task."
         )
 
-    recorded_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    recorded_at = datetime.now(UTC).replace(tzinfo=None)
     rows = [
         (
             run_id,

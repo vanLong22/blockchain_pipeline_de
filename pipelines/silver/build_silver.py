@@ -3,7 +3,7 @@ import os
 import time
 import uuid
 from datetime import date
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
@@ -13,7 +13,6 @@ from pyspark.sql.window import Window
 
 from ops.record_run import record_run, require_ops_tables
 from pipelines.common.schema import SILVER_TRANSACTION_COLUMNS
-
 
 BRONZE_TABLE = "bronze.transactions"
 SILVER_TRANSACTIONS_TABLE = "silver.transactions"
@@ -342,7 +341,7 @@ def build_silver_for_date(
         )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build Silver transaction tables for one process date"
     )

@@ -3,7 +3,6 @@ import os
 import time
 import uuid
 from datetime import date
-from typing import Optional
 
 from dotenv import load_dotenv
 from pyspark.sql import SparkSession
@@ -19,7 +18,6 @@ from pipelines.common.dq_rules import (
     check_unique_txid_index,
     transaction_rules,
 )
-
 
 TRANSACTIONS_TABLE = "silver.transactions"
 INPUTS_TABLE = "silver.tx_inputs"
@@ -94,7 +92,7 @@ def run_checks_for_date(
         )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run Silver data quality checks for one process date"
     )

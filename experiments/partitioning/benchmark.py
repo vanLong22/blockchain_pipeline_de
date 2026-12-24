@@ -15,7 +15,6 @@ from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-
 START_DATE = date(2026, 1, 1)
 TARGET_DATE = date(2026, 1, 15)
 DATE_COUNT = 30

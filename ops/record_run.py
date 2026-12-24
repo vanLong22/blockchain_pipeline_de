@@ -1,7 +1,7 @@
 import logging
 import os
-from datetime import date, datetime, timezone
-from typing import Iterable
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
 
 from delta.tables import DeltaTable
 from dotenv import load_dotenv
@@ -18,7 +18,6 @@ from pyspark.sql.types import (
 )
 
 from pipelines.common.dq_rules import DQResult
-
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +164,7 @@ def _record_row_drop_alert(
             "row_drop_over_threshold",
             dropped_percent,
             threshold_percent,
-            datetime.now(timezone.utc).replace(tzinfo=None),
+            datetime.now(UTC).replace(tzinfo=None),
         )
         dataframe = spark.createDataFrame([row], PIPELINE_ALERTS_SCHEMA)
         alerts.alias("target").merge(
@@ -242,7 +241,7 @@ def record_dq_results(
             result.threshold,
             result.passed,
             result.severity,
-            datetime.now(timezone.utc).replace(tzinfo=None),
+            datetime.now(UTC).replace(tzinfo=None),
         )
         for result in results
     ]

@@ -1,5 +1,5 @@
 import os
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 import pyarrow as pa
@@ -18,7 +18,7 @@ def _as_python_value(value):
     if isinstance(value, list):
         return [_as_python_value(item) for item in value]
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value.astimezone(UTC).replace(tzinfo=None)
     return value
 
 

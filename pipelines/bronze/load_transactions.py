@@ -1,7 +1,6 @@
 import argparse
 import os
 from datetime import date
-from typing import Optional
 
 from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
@@ -9,7 +8,6 @@ from pyspark.sql.functions import col, current_timestamp, input_file_name, lit
 
 from pipelines.common.io import merge_delta_by_keys
 from pipelines.common.schema import TRANSACTIONS_SCHEMA
-
 
 TABLE_NAME = "bronze.transactions"
 SOURCE_PREFIX = "v1.0/btc/transactions"
@@ -113,7 +111,7 @@ def _build_spark_session(region: str) -> SparkSession:
     ).getOrCreate()
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Load one S3 transaction date partition into bronze.transactions"
     )

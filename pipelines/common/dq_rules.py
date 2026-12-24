@@ -1,7 +1,8 @@
 from typing import NamedTuple
 
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import col, count, lit, size, sum as spark_sum, when
+from pyspark.sql.functions import col, count, lit, size, when
+from pyspark.sql.functions import sum as spark_sum
 
 
 class DQResult(NamedTuple):

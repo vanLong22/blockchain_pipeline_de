@@ -1,13 +1,12 @@
 import argparse
 import os
 from datetime import date
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import DecimalType
-
 
 SILVER_TRANSACTIONS_TABLE = "silver.transactions"
 SILVER_OUTPUTS_TABLE = "silver.tx_outputs"
@@ -273,7 +272,7 @@ def build_gold_for_date(
     }
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build Gold transaction metrics for one process date"
     )
