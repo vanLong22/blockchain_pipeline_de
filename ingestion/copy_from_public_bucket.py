@@ -25,9 +25,13 @@ def configure_run_logger(
 ) -> tuple[logging.Logger, Path]:
     run_id = uuid.uuid4().hex
     if log_directory is None:
-        log_directory = (
-            Path(__file__).resolve().parent.parent / "logs" / "ingestion"
-        )
+        if "__file__" in globals():
+            base_dir = Path(__file__).resolve().parent.parent
+        else:
+            base_dir = Path(os.getenv("TMPDIR", "/tmp"))
+        log_directory = base_dir / "logs" / "ingestion"
+
+    
     log_directory.mkdir(parents=True, exist_ok=True)
     log_path = log_directory / (
         f"copy_from_public_bucket_{datetime.now(UTC):%Y%m%dT%H%M%SZ}_"
