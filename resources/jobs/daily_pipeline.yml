@@ -32,7 +32,6 @@ resources:
           run_if: ALL_SUCCESS
           max_retries: 2
           min_retry_interval_millis: 60000
-          max_retry_duration_millis: 3600000
           environment_key: serverless
           spark_python_task:
             python_file: ../../ingestion/copy_from_public_bucket.py
