@@ -37,8 +37,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bucket", required=True)
     parser.add_argument("--region", required=True)
     parser.add_argument("--max-fee-rate", type=Decimal, default=None,)
+    parser.add_argument("--date-offset-days", type=int, default=0,)
+
 
     args = parser.parse_args(argv)
+    if args.date_offset_days:
+        delta = timedelta(days=args.date_offset_days)
+        args.start_date += delta
+        args.end_date += delta
+
 
     load_dotenv()
     region = args.region.strip()
