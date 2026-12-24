@@ -9,9 +9,11 @@ resources:
           default: "{{job.start_time.iso_date}}"
         - name: end_date
           default: "{{job.start_time.iso_date}}"
+        - name: date_offset_days
+          default: "-1"
 
       schedule:
-        quartz_cron_expression: "0 0 3 * * ?"
+        quartz_cron_expression: "0 0 2 * * ?"
         timezone_id: UTC
         pause_status: ${var.schedule_pause_status}
 
@@ -48,6 +50,8 @@ resources:
               - --region
               - ${var.aws_region}
               - --execute
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
 
         - task_key: bronze
           depends_on:
@@ -66,6 +70,8 @@ resources:
               - ${var.s3_bucket}
               - --region
               - ${var.aws_region}
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
 
         - task_key: silver
           depends_on:
@@ -84,6 +90,8 @@ resources:
               - ${var.s3_bucket}
               - --region
               - ${var.aws_region}
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
 
         - task_key: silver_quality_checks
           depends_on:
@@ -102,6 +110,8 @@ resources:
               - ${var.s3_bucket}
               - --region
               - ${var.aws_region}
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
 
         - task_key: gold
           depends_on:
@@ -120,6 +130,8 @@ resources:
               - ${var.s3_bucket}
               - --region
               - ${var.aws_region}
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
 
         - task_key: gold_quality_checks
           depends_on:
@@ -140,3 +152,5 @@ resources:
               - ${var.aws_region}
               - --max-fee-rate
               - ${var.max_fee_rate}
+              - --date-offset-days
+              - "{{job.parameters.date_offset_days}}"
