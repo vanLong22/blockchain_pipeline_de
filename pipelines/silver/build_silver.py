@@ -3,7 +3,7 @@ import os
 import time
 import uuid
 from datetime import date
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from dotenv import load_dotenv
 from pyspark.sql import DataFrame, SparkSession
@@ -13,7 +13,6 @@ from pyspark.sql.window import Window
 
 from ops.record_run import record_run, require_ops_tables
 from pipelines.common.schema import SILVER_TRANSACTION_COLUMNS
-
 
 BRONZE_TABLE = "bronze.transactions"
 SILVER_TRANSACTIONS_TABLE = "silver.transactions"
@@ -277,6 +276,7 @@ def build_silver_for_date(
     rows_in = 0
     rows_out = 0
     rows_quarantined = 0
+    file_count = 0
     status = "failed"
     try:
         frames = transform_bronze_partition(
@@ -286,6 +286,7 @@ def build_silver_for_date(
         rows_in = frames.rows_in
         rows_out = frames.rows_out
         rows_quarantined = frames.rows_quarantined
+        file_count = frames.transactions.select("source_file").distinct().count()
 
         outputs = (
             (
@@ -336,10 +337,11 @@ def build_silver_for_date(
             rows_quarantined=rows_quarantined,
             duration_seconds=time.monotonic() - started_at,
             status=status,
+            file_count=file_count,
         )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build Silver transaction tables for one process date"
     )

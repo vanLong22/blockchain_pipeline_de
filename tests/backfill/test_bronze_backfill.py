@@ -10,7 +10,6 @@ import pytest
 
 import pipelines.bronze.load_transactions as bronze_loader
 
-
 SAMPLE_PATH = (
     "sample_data/transactions/date=2026-12-19/"
     "part-00000-80e33b13-c50e-4a52-bc50-a92b570300f8-c000.snappy.parquet"

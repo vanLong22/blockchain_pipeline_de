@@ -5,9 +5,9 @@ import os
 import sys
 import time
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Iterable, Optional
 
 import boto3
 from botocore import UNSIGNED
@@ -15,14 +15,13 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
 
-
 SOURCE_BUCKET = "aws-public-blockchain"
 SOURCE_PREFIX = "v1.0/btc/transactions"
 SOURCE_REGION = "us-east-2"
 
 
 def configure_run_logger(
-    log_directory: Optional[Path] = None,
+    log_directory: Path | None = None,
 ) -> tuple[logging.Logger, Path]:
     run_id = uuid.uuid4().hex
     if log_directory is None:
@@ -31,7 +30,7 @@ def configure_run_logger(
         )
     log_directory.mkdir(parents=True, exist_ok=True)
     log_path = log_directory / (
-        f"copy_from_public_bucket_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_"
+        f"copy_from_public_bucket_{datetime.now(UTC):%Y%m%dT%H%M%SZ}_"
         f"{run_id[:8]}.log"
     )
 
@@ -56,8 +55,7 @@ def configure_run_logger(
 
 def parse_s3_uri(value: str) -> tuple[str, str]:
     value = value.strip()
-    if value.startswith("s3://"):
-        value = value[5:]
+    value = value.removeprefix("s3://")
     if not value or "/" in value:
         raise ValueError("S3_BUCKET must be a bucket name or an s3://bucket URI")
     return value, ""
@@ -129,7 +127,7 @@ def copy_object(
     s3_client,
     destination_bucket: str,
     source_object: dict,
-    logger: Optional[logging.Logger] = None,
+    logger: logging.Logger | None = None,
 ) -> None:
     key = destination_key(source_object["key"])
     if logger:
@@ -162,7 +160,7 @@ def write_manifest(
         "source_bucket": SOURCE_BUCKET,
         "destination_bucket": destination_bucket,
         "copied_count": len(copied_files),
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
     }
     lines = [json.dumps(metadata, ensure_ascii=False)]
     lines.extend(json.dumps(record, ensure_ascii=False) for record in copied_files)
@@ -174,7 +172,7 @@ def write_manifest(
     )
 
 
-def get_bucket_region(s3_client, bucket: str) -> Optional[str]:
+def get_bucket_region(s3_client, bucket: str) -> str | None:
     response = s3_client.get_bucket_location(Bucket=bucket)
     location = response.get("LocationConstraint")
     return location or "us-east-1"
@@ -226,8 +224,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run(
-    argv: Optional[list[str]] = None,
-    logger: Optional[logging.Logger] = None,
+    argv: list[str] | None = None,
+    logger: logging.Logger | None = None,
 ) -> int:
     load_dotenv()
     parser = build_parser()
@@ -387,9 +385,9 @@ def _run(
     return 0
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     logger, log_path = configure_run_logger()
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     logger.info("run_started log_file=%s", log_path)
     try:
         result = _run(argv, logger)
@@ -407,7 +405,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return result
     finally:
         duration_seconds = (
-            datetime.now(timezone.utc) - started_at
+            datetime.now(UTC) - started_at
         ).total_seconds()
         logger.info("run_duration_seconds=%.3f", duration_seconds)
         for handler in logger.handlers[:]:

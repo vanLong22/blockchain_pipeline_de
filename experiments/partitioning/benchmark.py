@@ -15,7 +15,6 @@ from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-
 START_DATE = date(2026, 1, 1)
 TARGET_DATE = date(2026, 1, 15)
 DATE_COUNT = 30
@@ -50,9 +49,10 @@ def _measure_table(
     detail = dataframe.detail().first()
     size_bytes = int(detail["sizeInBytes"])
     file_count = int(detail["numFiles"])
-    query = lambda: dataframe.toDF().where(
-        F.col("date") == F.lit(TARGET_DATE)
-    ).count()
+    def query() -> int:
+        return dataframe.toDF().where(
+            F.col("date") == F.lit(TARGET_DATE)
+        ).count()
 
     expected_rows = query()
     timings = []

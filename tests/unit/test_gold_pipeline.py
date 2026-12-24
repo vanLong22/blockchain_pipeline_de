@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -21,8 +21,7 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-from pipelines.gold.build_gold import build_gold_frames
-from pipelines.gold.build_gold import replace_gold_date_partition
+from pipelines.gold.build_gold import build_gold_frames, replace_gold_date_partition
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +67,7 @@ def test_gold_aggregates_do_not_inflate_transaction_totals(spark):
             (
                 process_date,
                 "tx-a",
-                datetime(2026, 12, 19, 1, 10, tzinfo=timezone.utc),
+                datetime(2026, 12, 19, 1, 10, tzinfo=UTC),
                 Decimal("0.00020000"),
                 100,
                 2,
@@ -77,7 +76,7 @@ def test_gold_aggregates_do_not_inflate_transaction_totals(spark):
             (
                 process_date,
                 "tx-b",
-                datetime(2026, 12, 19, 1, 40, tzinfo=timezone.utc),
+                datetime(2026, 12, 19, 1, 40, tzinfo=UTC),
                 Decimal("0.00030000"),
                 200,
                 1,
@@ -86,7 +85,7 @@ def test_gold_aggregates_do_not_inflate_transaction_totals(spark):
             (
                 process_date,
                 "coinbase",
-                datetime(2026, 12, 19, 2, 5, tzinfo=timezone.utc),
+                datetime(2026, 12, 19, 2, 5, tzinfo=UTC),
                 None,
                 100,
                 0,

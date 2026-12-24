@@ -15,13 +15,14 @@ from pyspark.sql.types import DecimalType
 from pipelines.common.schema import TRANSACTIONS_SCHEMA
 from pipelines.gold.build_gold import build_gold_frames
 from pipelines.quality.gold_quality_checks import (
-    DEFAULT_MAX_FEE_RATE,
     DEFAULT_DEVIATION_THRESHOLD_PERCENT,
-    FEE_RATE_BY_SCRIPT_TYPE_TABLE,
+    DEFAULT_MAX_FEE_RATE,
     FACT_TRANSACTIONS_TABLE,
+    FEE_RATE_BY_SCRIPT_TYPE_TABLE,
     GOLD_TABLE_KEYS,
     METRICS_DAILY_TABLE,
     METRICS_HOURLY_TABLE,
+    _apply_severity_policy,
     check_daily_completeness,
     check_day_over_day_deviation,
     check_fee_rate_ranges,
@@ -31,10 +32,8 @@ from pipelines.quality.gold_quality_checks import (
     check_non_negative_fees,
     check_not_null_grain_keys,
     check_unique_grain_keys,
-    _apply_severity_policy,
     write_quality_results,
 )
-
 
 PROCESS_DATE = date(2026, 12, 19)
 SAMPLE_PATH = (

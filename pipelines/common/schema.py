@@ -17,7 +17,6 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-
 OUTPUT_SCHEMA = StructType(
     [
         StructField("address", StringType(), nullable=True),

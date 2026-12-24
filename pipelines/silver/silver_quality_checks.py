@@ -3,7 +3,6 @@ import os
 import time
 import uuid
 from datetime import date
-from typing import Optional
 
 from dotenv import load_dotenv
 from pyspark.sql import SparkSession
@@ -19,7 +18,6 @@ from pipelines.common.dq_rules import (
     check_unique_txid_index,
     transaction_rules,
 )
-
 
 TRANSACTIONS_TABLE = "silver.transactions"
 INPUTS_TABLE = "silver.tx_inputs"
@@ -40,9 +38,11 @@ def run_checks_for_date(
     outputs = spark.table(OUTPUTS_TABLE).where(col("date") == lit(process_date))
 
     rows_in = 0
+    file_count = 0
     status = "failed"
     try:
         rows_in = transactions.count()
+        file_count = transactions.select("source_file").distinct().count()
         results = transaction_rules(transactions)
         results.extend(
             [
@@ -88,10 +88,11 @@ def run_checks_for_date(
             rows_quarantined=0,
             duration_seconds=time.monotonic() - started_at,
             status=status,
+            file_count=file_count,
         )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run Silver data quality checks for one process date"
     )
