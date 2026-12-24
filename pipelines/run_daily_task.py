@@ -16,7 +16,7 @@ def _ensure_repo_root_on_path() -> None:
             (
                 Path(entry).resolve().parent
                 for entry in sys.path
-                if entry.endswith("/pipelines") or entry.endswith("\\pipelines")
+                if entry.endswith(("/pipelines", "\\pipelines"))
             ),
             Path.cwd(),
         )
