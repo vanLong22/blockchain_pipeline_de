@@ -26,6 +26,7 @@ resources:
             dependencies:
               - boto3
               - python-dotenv
+              - databricks-sdk
 
       tasks:
         - task_key: copy_from_public_bucket

@@ -7,6 +7,8 @@ from decimal import Decimal
 
 from dotenv import load_dotenv
 
+from ingestion.copy_from_public_bucket import _ensure_aws_credentials_from_databricks_secrets
+
 
 def _dates(start_date: date, end_date: date):
     if end_date < start_date:
@@ -43,7 +45,11 @@ def main(argv: list[str] | None = None) -> int:
     bucket = args.bucket.removeprefix("s3://").removeprefix("s3a://").rstrip("/")
 
     from pipelines.bronze.load_transactions import _build_spark_session
+    from ingestion.copy_from_public_bucket import (
+        _ensure_aws_credentials_from_databricks_secrets,
+    )
 
+    _ensure_aws_credentials_from_databricks_secrets()
     spark = _build_spark_session(region)
     try:
         if args.task_key == "bronze":
