@@ -1,13 +1,47 @@
 import argparse
 import os
+import sys
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-from ingestion.copy_from_public_bucket import (
-    _ensure_aws_credentials_from_databricks_secrets,
-)
+
+def _ensure_repo_root_on_path() -> None:
+    if "__file__" in globals():
+        root = Path(__file__).resolve().parent.parent
+    else:
+        root = next(
+            (
+                Path(entry).resolve().parent
+                for entry in sys.path
+                if entry.endswith(("/pipelines", "\\pipelines"))
+            ),
+            Path.cwd(),
+        )
+    root_str = str(root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+
+
+def _ensure_aws_credentials_from_databricks_secrets() -> None:
+    if os.getenv("AWS_ACCESS_KEY_ID") and os.getenv("AWS_SECRET_ACCESS_KEY"):
+        return
+    if not os.getenv("DATABRICKS_RUNTIME_VERSION"):
+        return
+    from databricks.sdk import WorkspaceClient
+
+    scope = os.getenv("DATABRICKS_SECRET_SCOPE", "btc-lakehouse")
+    client = WorkspaceClient()
+    os.environ["AWS_ACCESS_KEY_ID"] = client.dbutils.secrets.get(
+        scope=scope,
+        key="aws_access_key_id",
+    )
+    os.environ["AWS_SECRET_ACCESS_KEY"] = client.dbutils.secrets.get(
+        scope=scope,
+        key="aws_secret_access_key",
+    )
 
 
 def _dates(start_date: date, end_date: date):
@@ -50,6 +84,9 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     region = args.region.strip()
     bucket = args.bucket.removeprefix("s3://").removeprefix("s3a://").rstrip("/")
+
+    _ensure_repo_root_on_path()
+    _ensure_aws_credentials_from_databricks_secrets()
 
     from pipelines.bronze.load_transactions import _build_spark_session
 
