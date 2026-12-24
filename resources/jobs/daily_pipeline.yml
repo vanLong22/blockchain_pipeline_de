@@ -11,7 +11,7 @@ resources:
           default: "{{job.start_time.iso_date}}"
 
       schedule:
-        quartz_cron_expression: "0 0 0 * * ?"
+        quartz_cron_expression: "0 0 3 * * ?"
         timezone_id: UTC
         pause_status: ${var.schedule_pause_status}
 
