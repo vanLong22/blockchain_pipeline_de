@@ -1,0 +1,34 @@
+name: Deploy Databricks production bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      BUNDLE_VAR_workspace_host: ${{ vars.DATABRICKS_HOST }}
+      BUNDLE_VAR_s3_bucket: ${{ vars.S3_BUCKET }}
+      BUNDLE_VAR_aws_region: ${{ vars.AWS_REGION }}
+      BUNDLE_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      BUNDLE_VAR_row_drop_threshold_percent: ${{ vars.ROW_DROP_THRESHOLD_PERCENT }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate production bundle
+        run: databricks bundle validate --target prod
+
+      - name: Deploy production bundle
+        run: databricks bundle deploy --target prod

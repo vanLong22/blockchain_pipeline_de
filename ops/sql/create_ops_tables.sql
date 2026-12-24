@@ -8,7 +8,20 @@ CREATE TABLE IF NOT EXISTS ops.pipeline_runs (
     rows_out BIGINT NOT NULL,
     rows_quarantined BIGINT NOT NULL,
     duration_seconds DOUBLE NOT NULL,
-    status STRING NOT NULL
+    status STRING NOT NULL,
+    file_count BIGINT NOT NULL
+)
+USING DELTA;
+
+CREATE TABLE IF NOT EXISTS ops.pipeline_alerts (
+    alert_id STRING NOT NULL,
+    run_id STRING NOT NULL,
+    task_name STRING NOT NULL,
+    process_date DATE NOT NULL,
+    alert_type STRING NOT NULL,
+    observed_drop_percent DOUBLE NOT NULL,
+    threshold_percent DOUBLE NOT NULL,
+    recorded_at TIMESTAMP NOT NULL
 )
 USING DELTA;
 
