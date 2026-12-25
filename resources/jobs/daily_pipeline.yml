@@ -29,6 +29,20 @@ resources:
               - boto3
               - python-dotenv
               - databricks-sdk
+        - environment_key: diagnostics
+          spec:
+            environment_version: "5"
+            dependencies:
+              - databricks-sdk
+
+      environment_variables:
+        - environment_variables_key: diagnostics_oauth
+          spec:
+            variables:
+              DATABRICKS_HOST: ${var.workspace_host}
+              DATABRICKS_AUTH_TYPE: oauth-m2m
+              DATABRICKS_CLIENT_ID: ${var.diagnostic_client_id}
+              DATABRICKS_CLIENT_SECRET: "{{secrets/btc_lakehouse_prod/diagnostic_client_secret}}"
 
       tasks:
         - task_key: copy_from_public_bucket
@@ -154,3 +168,28 @@ resources:
               - ${var.max_fee_rate}
               - --date-offset-days
               - "{{job.parameters.date_offset_days}}"
+
+        - task_key: diagnose_failure
+          depends_on:
+            - task_key: copy_from_public_bucket
+            - task_key: bronze
+            - task_key: silver
+            - task_key: silver_quality_checks
+            - task_key: gold
+            - task_key: gold_quality_checks
+          run_if: AT_LEAST_ONE_FAILED
+          environment_key: diagnostics
+          environment_variables_key: diagnostics_oauth
+          spark_python_task:
+            python_file: ../../agent/run_diagnostic.py
+            parameters:
+              - --job-run-id
+              - "{{job.run_id}}"
+              - --process-date
+              - "{{job.parameters.end_date}}"
+              - --workspace-host
+              - ${var.workspace_host}
+              - --bucket
+              - ${var.s3_bucket}
+              - --table
+              - silver.transactions

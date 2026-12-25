@@ -1,0 +1,72 @@
+[
+  {
+    "name": "source_added_column",
+    "expected_root_cause": "unreviewed_source_schema_addition",
+    "run_id": "eval-added-column",
+    "table_name": "silver.transactions",
+    "logs": "Failure injection: unexpected column unexpected_column passed through Silver without a schema check.",
+    "pipeline_runs": [],
+    "table_detail": {"numFiles": 24},
+    "schema_comparison": {"added_columns": ["unexpected_column"]}
+  },
+  {
+    "name": "required_txid_renamed",
+    "expected_root_cause": "required_txid_missing_or_renamed",
+    "run_id": "eval-renamed-txid",
+    "table_name": "silver.transactions",
+    "logs": "ValueError: missing column txid in Bronze input.",
+    "pipeline_runs": [],
+    "table_detail": {},
+    "schema_comparison": {"removed_columns": ["txid"], "added_columns": ["transaction_id"]}
+  },
+  {
+    "name": "fee_type_coerced",
+    "expected_root_cause": "fee_type_drift_or_silent_cast",
+    "run_id": "eval-fee-type",
+    "table_name": "silver.transactions",
+    "logs": "Failure injection: fee type changed to string; string to decimal cast succeeded without schema warning.",
+    "pipeline_runs": [],
+    "table_detail": {},
+    "schema_comparison": {"changed_types": {"fee": ["double", "string"]}}
+  },
+  {
+    "name": "null_txid_quarantined",
+    "expected_root_cause": "invalid_txid_quarantined",
+    "run_id": "eval-null-txid",
+    "table_name": "silver.transactions",
+    "logs": "Silver quarantined row: txid is null or empty.",
+    "pipeline_runs": [{"rows_in": 100, "rows_out": 99, "rows_quarantined": 1}],
+    "table_detail": {},
+    "schema_comparison": {}
+  },
+  {
+    "name": "duplicate_merge_key",
+    "expected_root_cause": "duplicate_merge_keys",
+    "run_id": "eval-duplicate-key",
+    "table_name": "bronze.transactions",
+    "logs": "ValueError: duplicate MERGE keys found for (date, txid).",
+    "pipeline_runs": [],
+    "table_detail": {},
+    "schema_comparison": {}
+  },
+  {
+    "name": "late_arrival_downstream_stale",
+    "expected_root_cause": "late_data_left_downstream_stale",
+    "run_id": "eval-late-arrival",
+    "table_name": "gold.fact_transactions",
+    "logs": "Late-arriving Bronze update applied; downstream Silver and Gold were not rerun.",
+    "pipeline_runs": [{"rows_in": 100, "rows_out": 100}],
+    "table_detail": {},
+    "schema_comparison": {}
+  },
+  {
+    "name": "many_small_files",
+    "expected_root_cause": "small_file_accumulation",
+    "run_id": "eval-small-files",
+    "table_name": "silver.tx_outputs",
+    "logs": "Failure injection observed many small files and no compaction check.",
+    "pipeline_runs": [{"file_count": 24}],
+    "table_detail": {"numFiles": 24},
+    "schema_comparison": {}
+  }
+]

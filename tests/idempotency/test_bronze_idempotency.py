@@ -120,10 +120,37 @@ def test_late_file_merges_corrections_and_new_rows(spark, tmp_path, monkeypatch)
     assert "late-file-added-txid" in by_txid
 
 
-def test_duplicate_merge_keys_fail_before_writing(spark, tmp_path, monkeypatch):
+def test_identical_rows_across_source_files_are_collapsed(spark, tmp_path, monkeypatch):
+    sample = pq.ParquetFile(SAMPLE_PATH)
+    row = next(sample.iter_batches(batch_size=1)).to_pylist()[0]
+    source_dir = tmp_path / "duplicate-files"
+    source_dir.mkdir()
+    _write_rows([row], sample.schema_arrow, source_dir / "a.parquet")
+    _write_rows([row], sample.schema_arrow, source_dir / "b.parquet")
+
+    table_name = f"bronze.identical_duplicates_{uuid4().hex}"
+    monkeypatch.setattr(bronze_loader, "TABLE_NAME", table_name)
+    delta_path = (tmp_path / "identical-duplicates-delta").as_uri()
+
+    loaded = bronze_loader.load_transactions(
+        spark,
+        date(2026, 12, 19),
+        str(source_dir),
+        delta_path,
+    )
+
+    assert loaded.count() == 1
+    assert loaded.select("date", "txid").distinct().count() == 1
+    assert loaded.first()["source_file"].endswith("a.parquet")
+
+
+def test_conflicting_rows_with_duplicate_merge_keys_fail_before_writing(
+    spark, tmp_path, monkeypatch
+):
     sample = pq.ParquetFile(SAMPLE_PATH)
     rows = next(sample.iter_batches(batch_size=2)).to_pylist()
     rows[1]["txid"] = rows[0]["txid"]
+    rows[1]["fee"] = rows[0]["fee"] + 0.00000001
     source_path = tmp_path / "duplicate-keys.parquet"
     _write_rows(rows, sample.schema_arrow, source_path)
 
