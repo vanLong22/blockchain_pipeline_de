@@ -21,7 +21,7 @@
 
 ## Ghi dữ liệu Bronze
 
-`bronze.transactions` được MERGE theo khóa `(date, txid)`: nạp lại cùng batch không tạo thêm dòng cho cùng khóa; dữ liệu đến muộn cập nhật dòng trùng khóa và thêm khóa mới. Batch có khóa `(date, txid)` trùng sẽ bị từ chối, không tự ý loại dòng. Theo ngữ nghĩa upsert-only, dòng đã có nhưng không xuất hiện trong batch mới vẫn được giữ lại.
+`bronze.transactions` được MERGE theo khóa `(date, txid)`: nạp lại cùng batch không tạo thêm dòng cho cùng khóa; dữ liệu đến muộn cập nhật dòng trùng khóa và thêm khóa mới. Trong batch, các dòng cùng `(date, txid)` chỉ được gộp khi mọi trường giao dịch giống hệt nhau; `source_file` và `ingested_at` là metadata nạp nên không tham gia so sánh. Khi gộp, chọn `source_file` nhỏ nhất theo thứ tự từ điển để kết quả xác định và ghi cảnh báo số dòng trùng đã loại. Nếu cùng khóa nhưng có bất kỳ trường giao dịch nào khác nhau, batch bị từ chối trước khi ghi. Theo ngữ nghĩa upsert-only, dòng đã có nhưng không xuất hiện trong batch mới vẫn được giữ lại.
 
 ## Quy tắc Silver và quarantine
 

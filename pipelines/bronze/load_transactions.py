@@ -1,9 +1,11 @@
 import argparse
+import logging
 import os
 from datetime import date
 
 from dotenv import load_dotenv
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import DataFrame, SparkSession, Window
+from pyspark.sql import functions as F
 from pyspark.sql.functions import col, current_timestamp, input_file_name, lit
 
 from pipelines.common.io import merge_delta_by_keys
@@ -11,6 +13,38 @@ from pipelines.common.schema import TRANSACTIONS_SCHEMA
 
 TABLE_NAME = "bronze.transactions"
 SOURCE_PREFIX = "v1.0/btc/transactions"
+logger = logging.getLogger(__name__)
+
+
+def deduplicate_identical_transactions(transactions: DataFrame) -> tuple[DataFrame, int]:
+    """Collapse exact keyed copies while leaving conflicting keys for MERGE to reject.
+
+    Source file and ingest timestamp are provenance metadata, not transaction
+    content. For an identical transaction present in multiple files, retain the
+    lexicographically first source path so the result is deterministic.
+    """
+    business_columns = [
+        name
+        for name in transactions.columns
+        if name not in {"source_file", "ingested_at"}
+    ]
+    keyed = transactions.where(col("txid").isNotNull())
+    invalid_keys = transactions.where(col("txid").isNull())
+    fingerprinted = keyed.withColumn(
+        "_transaction_fingerprint",
+        F.sha2(F.to_json(F.struct(*[col(name) for name in business_columns])), 256),
+    )
+    rank_window = Window.partitionBy(
+        "date", "txid", "_transaction_fingerprint"
+    ).orderBy(col("source_file").asc_nulls_last())
+    canonical = (
+        fingerprinted.withColumn("_duplicate_rank", F.row_number().over(rank_window))
+        .where(col("_duplicate_rank") == 1)
+        .drop("_transaction_fingerprint", "_duplicate_rank")
+    )
+    rows_removed = keyed.count() - canonical.count()
+    result = canonical.unionByName(invalid_keys)
+    return result, rows_removed
 
 
 def load_transactions(
@@ -38,6 +72,16 @@ def load_transactions(
     if not transactions.limit(1).count():
         raise ValueError(
             f"No transactions found for partition date {date_str}"
+        )
+
+    transactions, duplicate_rows_removed = deduplicate_identical_transactions(
+        transactions
+    )
+    if duplicate_rows_removed:
+        logger.warning(
+            "identical_source_duplicates_collapsed date=%s rows_removed=%d",
+            date_str,
+            duplicate_rows_removed,
         )
 
     spark.sql("CREATE DATABASE IF NOT EXISTS bronze")
