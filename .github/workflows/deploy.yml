@@ -16,6 +16,7 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       BUNDLE_VAR_workspace_host: ${{ vars.DATABRICKS_HOST }}
+      BUNDLE_VAR_diagnostic_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
       BUNDLE_VAR_s3_bucket: ${{ vars.S3_BUCKET }}
       BUNDLE_VAR_aws_region: ${{ vars.AWS_REGION }}
       BUNDLE_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}

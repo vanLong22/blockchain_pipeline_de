@@ -25,6 +25,8 @@ variables:
   max_fee_rate:
     description: Maximum plausible fee rate in BTC/vB for Gold quality checks.
     default: "0.01"
+  diagnostic_client_id:
+    description: OAuth client ID for the read-only diagnostic service principal.
   row_drop_threshold_percent:
     description: Row drop percentage that triggers an ops alert.
     default: "20"
