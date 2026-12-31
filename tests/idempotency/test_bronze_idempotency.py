@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -142,6 +142,44 @@ def test_identical_rows_across_source_files_are_collapsed(spark, tmp_path, monke
     assert loaded.count() == 1
     assert loaded.select("date", "txid").distinct().count() == 1
     assert loaded.first()["source_file"].endswith("a.parquet")
+
+
+def test_same_transaction_at_two_block_placements_keeps_latest_modified(
+    spark, tmp_path, monkeypatch, caplog
+):
+    sample = pq.ParquetFile(SAMPLE_PATH)
+    row = next(sample.iter_batches(batch_size=1)).to_pylist()[0]
+    older = dict(row)
+    newer = dict(row)
+
+    older["block_number"] = 982121
+    older["block_hash"] = "block-982121"
+    older["last_modified"] = row["last_modified"] - timedelta(minutes=1)
+    newer["block_number"] = 982106
+    newer["block_hash"] = "block-982106"
+    newer["last_modified"] = row["last_modified"] + timedelta(minutes=1)
+
+    source_path = tmp_path / "two-block-placements.parquet"
+    _write_rows([older, newer], sample.schema_arrow, source_path)
+
+    table_name = f"bronze.block_placement_duplicates_{uuid4().hex}"
+    monkeypatch.setattr(bronze_loader, "TABLE_NAME", table_name)
+    delta_path = (tmp_path / "block-placement-delta").as_uri()
+
+    loaded = bronze_loader.load_transactions(
+        spark,
+        date(2026, 12, 29),
+        str(source_path),
+        delta_path,
+    )
+
+    assert loaded.count() == 1
+    kept = loaded.first()
+    assert kept.txid == row["txid"]
+    assert kept.block_number == 982106
+    assert kept.block_hash == "block-982106"
+    assert row["txid"] in caplog.text
+    assert "block_numbers=[982106, 982121]" in caplog.text
 
 
 def test_conflicting_rows_with_duplicate_merge_keys_fail_before_writing(
