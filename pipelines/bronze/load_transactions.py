@@ -14,19 +14,32 @@ from pipelines.common.schema import TRANSACTIONS_SCHEMA
 TABLE_NAME = "bronze.transactions"
 SOURCE_PREFIX = "v1.0/btc/transactions"
 logger = logging.getLogger(__name__)
+BLOCK_PLACEMENT_COLUMNS = frozenset(
+    {
+        "block_hash",
+        "block_number",
+        "index",
+        "block_timestamp",
+        "last_modified",
+        "source_file",
+        "ingested_at",
+    }
+)
 
 
-def deduplicate_identical_transactions(transactions: DataFrame) -> tuple[DataFrame, int]:
-    """Collapse exact keyed copies while leaving conflicting keys for MERGE to reject.
+def deduplicate_identical_transactions(
+    transactions: DataFrame,
+) -> tuple[DataFrame, int]:
+    """Collapse identical transaction payloads across block placements.
 
-    Source file and ingest timestamp are provenance metadata, not transaction
-    content. For an identical transaction present in multiple files, retain the
-    lexicographically first source path so the result is deterministic.
+    Keep the most recently modified placement. If timestamps tie, use stable
+    placement and source-file fields as tie-breakers. Different transaction
+    payloads for the same (date, txid) remain separate for MERGE to reject.
     """
     business_columns = [
         name
         for name in transactions.columns
-        if name not in {"source_file", "ingested_at"}
+        if name not in BLOCK_PLACEMENT_COLUMNS
     ]
     keyed = transactions.where(col("txid").isNotNull())
     invalid_keys = transactions.where(col("txid").isNull())
@@ -34,13 +47,53 @@ def deduplicate_identical_transactions(transactions: DataFrame) -> tuple[DataFra
         "_transaction_fingerprint",
         F.sha2(F.to_json(F.struct(*[col(name) for name in business_columns])), 256),
     )
-    rank_window = Window.partitionBy(
-        "date", "txid", "_transaction_fingerprint"
-    ).orderBy(col("source_file").asc_nulls_last())
+    tie_break_columns = [
+        col(name).desc_nulls_last()
+        if name == "block_number"
+        else col(name).asc_nulls_last()
+        for name in (
+            "block_number",
+            "block_hash",
+            "index",
+            "block_timestamp",
+            "source_file",
+        )
+        if name in transactions.columns
+    ]
+    group_window = Window.partitionBy("date", "txid", "_transaction_fingerprint")
+    rank_window = group_window.orderBy(
+        col("last_modified").desc_nulls_last(),
+        *tie_break_columns,
+    )
+    ranked = fingerprinted.withColumn(
+        "_group_size", F.count(F.lit(1)).over(group_window)
+    ).withColumn("_duplicate_rank", F.row_number().over(rank_window))
+    duplicate_details = (
+        ranked.where(col("_group_size") > 1)
+        .groupBy("date", "txid", "_transaction_fingerprint")
+        .agg(
+            F.count(F.lit(1)).alias("copies"),
+            F.sort_array(F.collect_list(col("block_number"))).alias(
+                "block_numbers"
+            ),
+        )
+        .orderBy("date", "txid")
+        .limit(20)
+        .collect()
+    )
+    for duplicate in duplicate_details:
+        logger.warning(
+            "identical_transaction_placement_collapsed date=%s txid=%s "
+            "block_numbers=%s copies=%d",
+            duplicate["date"],
+            duplicate["txid"],
+            duplicate["block_numbers"],
+            duplicate["copies"],
+        )
     canonical = (
-        fingerprinted.withColumn("_duplicate_rank", F.row_number().over(rank_window))
+        ranked
         .where(col("_duplicate_rank") == 1)
-        .drop("_transaction_fingerprint", "_duplicate_rank")
+        .drop("_transaction_fingerprint", "_group_size", "_duplicate_rank")
     )
     rows_removed = keyed.count() - canonical.count()
     result = canonical.unionByName(invalid_keys)
