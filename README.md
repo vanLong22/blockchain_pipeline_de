@@ -1,168 +1,260 @@
-# BTC Lakehouse - Tối ưu chi phí giao dịch Bitcoin
+# BTC Lakehouse
 
-## 1. Bối cảnh vấn đề kinh doanh
+## 1. Summary
 
-Một đơn vị thanh toán hoặc ví điện tử xử lý nhiều giao dịch rút Bitcoin cho khách hàng mỗi ngày. Mỗi giao dịch phải trả phí mạng, trong khi phí này thay đổi theo ngày, giờ và cách xây dựng giao dịch.
+This project builds a reproducible lakehouse pipeline over public Bitcoin transaction Parquet data and produces Gold tables for historical transaction-fee analysis. Its analysis is intended to inform a hypothetical payment or wallet provider; it is an engineering and analytics project, not evidence of a real company use case or a production fee recommendation.
 
-Hiện chưa có cơ sở dữ liệu thống nhất để quyết định **khi nào** nên gửi giao dịch và **cách xây dựng giao dịch** nào có chi phí thấp hơn. Bối cảnh của dự án là kịch bản giả định để định hướng phân tích, không đại diện cho khách hàng hoặc hoạt động tài chính thật.
+## 2. Business problem
 
-## 2. Mục tiêu bài toán
+The scenario is **hypothetical**. A payment processor or electronic wallet sends many Bitcoin withdrawals for customers each day and pays a network fee for every transaction. Fees vary with transaction size, construction, and the time a transaction is confirmed in a block. The hypothetical stakeholder wants historical evidence to make four decisions:
 
-Bài toán cần trả lời câu hỏi:
-
-> Trong lịch sử đã chọn, phí trên mỗi đơn vị kích thước giao dịch thay đổi thế nào theo ngày, giờ và loại giao dịch, và nên tối ưu chi phí ở đâu?
-
-Phân tích hỗ trợ các quyết định sau:
-
-| Mã | Quyết định cần hỗ trợ |
+| Decision | Question the data can help investigate |
 |---|---|
-| D1 | Đặt mức phí mặc định cho giao dịch rút tiền |
-| D2 | Có nên gom lệnh rút vào khung giờ phí thấp không |
-| D3 | Có nên gộp các đầu vào nhỏ khi phí thấp không |
-| D4 | Loại script hoặc địa chỉ nào tiết kiệm chi phí hơn |
+| **D1 — Default fee level** | What historical fee rate could inform a default fee for withdrawals? |
+| **D2 — Timing** | Are some UTC hours historically cheaper, and could withdrawals be scheduled for those hours? |
+| **D3 — Input consolidation** | How do input count, virtual size, and fee rate relate when considering consolidation of small inputs? |
+| **D4 — Output script type** | How do observed fee rates vary by output script type? |
 
-Các câu hỏi dữ liệu tương ứng:
+Transaction fees matter because they are a variable network cost. The data can describe historical fee rates and associations, but it cannot establish that a specific operating policy will save money. In particular, the dataset has no mempool broadcast time, so it cannot measure confirmation waiting time or prove that choosing a lower-fee hour causes a particular outcome.
 
-- Phí trung vị theo ngày biến động thế nào, dựa trên fee, virtual_size và date?
-- Khung giờ UTC nào thường có phí rẻ hoặc đắt hơn, dựa trên block_timestamp, fee và virtual_size?
-- Số đầu vào ảnh hưởng đến kích thước và chi phí như thế nào, dựa trên input_count, virtual_size và fee?
-- Loại script đầu ra nào có chi phí trên mỗi giao dịch thấp hơn, dựa trên outputs.type, virtual_size và fee?
-- Tỷ lệ giao dịch coinbase là bao nhiêu và có cần loại khỏi phân tích phí hay không, dựa trên is_coinbase?
+There is **no evidence in this repository of a real company, customer, or deployed business use case**. The stakeholder and decisions above are a hypothetical framing for analysis.
 
-Dự án thành công khi có báo cáo trả lời D1-D4 bằng số liệu truy xuất được, kèm ước tính tiết kiệm, ví dụ chi phí gửi giao dịch ở khung rẻ so với mức trung bình. Mọi chỉ số phải bám theo định nghĩa trung vị, phân vị, trung bình, tỷ lệ coinbase và phí theo giờ.
+## 3. Data
 
-## 3. Kiến trúc tổng thể
+### Source and copy
 
-Hệ thống được tổ chức theo mô hình lakehouse nhiều tầng:
+The source is public Bitcoin transaction Parquet under:
+
+```text
+s3://aws-public-blockchain/v1.0/btc/transactions/date=YYYY-MM-DD/*.snappy.parquet
+```
+
+The ingestion task reads the public bucket and copies selected date partitions into the configured destination S3 bucket under the same `v1.0/btc/transactions/` prefix. It also writes a copy manifest in the destination bucket. Bronze, Silver, Gold, and operational data are stored in the destination bucket. The public source is read-only; the project must not write to or delete from it.
+
+### Main columns
+
+| Columns | Use |
+|---|---|
+| `txid`, `hash`, `date`, `block_number`, `block_hash`, `index` | Transaction identity, partition/date checks, and lineage |
+| `block_timestamp` | Block time; converted and analyzed using the repository's UTC convention |
+| `fee`, `virtual_size`, `size` | Fee and size analysis; `fee_rate = fee / virtual_size` |
+| `input_count`, `inputs` | Input-count analysis and input-level table |
+| `output_count`, `outputs`, `outputs.type` | Output-level table and script-type analysis |
+| `is_coinbase`, `input_value`, `output_value` | Coinbase handling and transaction value context |
+| `last_modified`, `source_file`, `ingested_at` | Source file update time and Bronze ingestion provenance; used to choose a transaction's retained block placement and trace ingestion |
+
+### Caveats and evidence status
+
+| Item | Status | Notes |
+|---|---|---|
+| `fee`, `input_value`, and `output_value` units | **Verified in the local sample** | Their observed scale and Bitcoin conventions indicate BTC. Silver converts monetary values to decimal. This has not been independently checked against authoritative source documentation. |
+| `size` and `virtual_size` units | **Verified in the local sample** | Recorded as bytes; fee rate is reported in BTC/vB. |
+| Timestamp timezone | **Partly verified** | Parquet stores `block_timestamp` as `timestamp[ns]` without timezone metadata. The repository applies UTC; in the sampled partition, `date` matched the UTC calendar date for every row. Source timezone semantics remain **unverified**. |
+| Coinbase fees | **Verified in the local sample** | All 133 sampled coinbase rows had null `fee`, `input_value`, and `inputs`. Fee-rate metrics exclude coinbase transactions; coinbase share is reported separately. This is a sample observation, not a guarantee for every partition. |
+| Nested `inputs` and `outputs` | **Verified in the local sample** | They are arrays of structs. `inputs` was null for the 133 sampled coinbase rows. The pipeline checks array counts and controls row multiplication after explode. |
+| `date` and block timestamp consistency | **Verified in the local sample** | All 537,238 sampled rows had `date` matching the UTC date of `block_timestamp`; this is not yet verified across the complete source. |
+| `hash` versus `txid` semantics | **Unverified** | The repository notes that they can differ for witness transactions; confirm against source documentation before relying on that interpretation. |
+
+The source contract is experimental and does not promise an SLA. Confirm data licensing before using it outside a learning or research context.
+
+## 4. Architecture
 
 ```mermaid
 flowchart LR
-    A[Nguồn blockchain công khai<br/>chỉ đọc] -->|Nạp vào landing| B[(Lưu trữ landing<br/>bản sao thô)]
-    B --> C[Bronze<br/>giữ dữ liệu nguồn và metadata nạp]
-    C --> D[Silver<br/>làm sạch, chuẩn hóa, tách đầu vào và đầu ra]
-    D --> E[Gold<br/>bảng fact, dimension và chỉ số]
-    D --> Q[(Quarantine<br/>bản ghi không đạt chất lượng)]
-    E --> F[Dashboard và báo cáo]
-    G[Lakeflow Jobs hoặc Airflow] -.Điều phối.-> C
-    G -.Điều phối.-> D
-    G -.Điều phối.-> E
-    G --> O[(Tầng vận hành<br/>lịch sử chạy và kết quả chất lượng)]
-    O --> H[Agent chẩn đoán<br/>chỉ đọc, đề xuất sửa]
+    A[Public S3<br/>Bitcoin transaction Parquet<br/>read-only] --> B[copy_from_public_bucket]
+    B --> C[(Own S3<br/>raw landing partitions + manifest)]
+    C --> D[Bronze<br/>Delta transactions]
+    D --> E[Silver<br/>typed transactions, inputs, outputs]
+    E --> Q[(Silver quarantine)]
+    E --> F[Silver quality checks]
+    F --> G[Gold<br/>facts, date dimension, metrics]
+    G --> H[Gold quality checks]
+    D --> O[(Ops tables<br/>runs, DQ results, alerts)]
+    F --> O
+    H --> O
+    B -. failed run .-> I[Read-only diagnostic agent]
+    D -. failed run .-> I
+    E -. failed run .-> I
+    F -. failed run .-> I
+    G -. failed run .-> I
+    H -. failed run .-> I
+    I -->|JSON in task output| J[Databricks run output]
+    K[Lakeflow Jobs + Databricks Asset Bundles] -. orchestrate .-> B
+    K -. orchestrate .-> D
+    K -. orchestrate .-> E
+    K -. orchestrate .-> F
+    K -. orchestrate .-> G
+    K -. orchestrate .-> H
+    L[GitHub Actions] -->|PR lint and unit tests| M[CI]
+    L -->|manual production workflow| K
 ```
 
-Luồng xử lý được chia thành ba lớp dữ liệu chính:
+### Layers
 
-| Tầng | Nhiệm vụ | Grain |
-|---|---|---|
-| Bronze | Giữ dữ liệu nguyên bản cùng tên file và thời điểm nạp | Một dòng trên mỗi txid/ngày; MERGE theo `(date, txid)` |
-| Silver | Chuẩn hóa kiểu dữ liệu, làm sạch giao dịch và tách inputs/outputs | transactions theo txid; tx_inputs và tx_outputs theo txid cộng index |
-| Gold | Cung cấp fact, dimension và các chỉ số phục vụ phân tích | fact theo `(date, txid)`; dimension theo `date`; metric theo ngày, giờ UTC hoặc `(date, script_type)` |
+| Layer | Responsibility |
+|---|---|
+| **Public bucket** | Read-only source of date-partitioned Parquet files. |
+| **Own S3 / landing** | Stores copied source objects and manifests. It also hosts the storage paths for managed pipeline data. |
+| **Bronze** | Preserves source columns and adds provenance. `bronze.transactions` has grain `(date, txid)` and uses Delta `MERGE`. Rows with the same transaction payload and different block-placement metadata collapse to the row with the latest `last_modified`; conflicting transaction payloads with the same key fail before the merge. |
+| **Silver + quarantine** | Applies explicit types, removes selected heavy nested fields, and creates `silver.transactions`, `silver.tx_inputs`, and `silver.tx_outputs`. Invalid rows are recorded in `silver.quarantine` with reasons. |
+| **Silver quality check** | Checks Silver rules and records outcomes in operational tables. Error-severity failures fail the task. |
+| **Gold** | Builds transaction facts, a date dimension, daily and hourly metrics, and metrics by output script type. |
+| **Gold quality check** | Checks grain, reconciliation, fee ranges, completeness, freshness, and day-over-day changes. Error failures fail the task; warning checks are recorded as warnings. |
+| **Ops** | Stores pipeline run metrics, DQ results, quality results, and row-drop alerts. The agent can read selected operational data. |
+| **Read-only diagnostic agent** | Runs after an upstream task failure, gathers run and table context, and prints a JSON recommendation to its Databricks task output. It has no write or deployment tools. |
 
-Tầng vận hành lưu pipeline_runs và dq_results để theo dõi lần chạy, dữ liệu lỗi và kết quả kiểm tra chất lượng. Agent chỉ được phép đọc log và dữ liệu vận hành để đề xuất chẩn đoán, không trực tiếp thay đổi dữ liệu nguồn.
+### Design decisions
 
-## 4. Kiến trúc hệ thống
+- **Delta vs. Iceberg:** The implemented Bronze, Silver, Gold, and ops write paths use Delta Lake. Iceberg is not implemented; the older architecture note that described the format as undecided is stale for the current code.
+- **Partitioning:** Bronze Delta data is partitioned by `date`; Silver and Gold rebuild the affected date partition. A local synthetic benchmark exists, but it is not representative enough to select a production layout from benchmark results alone.
+- **Idempotency and MERGE:** Bronze merges on `(date, txid)` and is upsert-only: matching keys update and new keys insert, while absent keys remain. Payload-identical rows are collapsed across block placements using latest `last_modified` and deterministic tie-breakers; conflicting transaction payloads under the same key are rejected.
+- **Silver/Gold reruns:** Silver replaces the requested date partition, including quarantine; Gold rebuilds the corresponding date outputs. Re-running a date is intended to avoid duplicate rows. A late Bronze update does not automatically trigger downstream work, so Silver and Gold must be rerun for affected dates.
+- **Backfill:** Job parameters `start_date` and `end_date` define an inclusive date range. The scheduled job uses a `date_offset_days` default of `-1`; set the offset to `0` for an explicit historical range so the task does not shift the dates backward.
+- **Orchestration and deployment:** Lakeflow Jobs defines the dependency chain and schedule. `databricks.yml` and `resources/jobs/daily_pipeline.yml` define a Databricks Asset Bundle with `dev` and `prod` targets. GitHub Actions runs lint/unit tests on pull requests and has a manually triggered production bundle workflow.
+- **Diagnostics:** `diagnose_failure` depends on the six pipeline tasks and uses `AT_LEAST_ONE_FAILED`. If all six succeed, diagnosis is skipped. The agent's JSON is in the Databricks task output; the current implementation does not persist that JSON to a file or table.
 
-Hệ thống gồm năm nhóm thành phần:
+## 5. System architecture
 
-- **Nguồn dữ liệu:** nguồn blockchain công khai chứa dữ liệu giao dịch theo phân vùng ngày. Nguồn chỉ được đọc; mọi quy trình không được ghi hoặc xóa dữ liệu nguồn.
-- **Nền tảng lưu trữ:** data lakehouse lưu landing, Bronze, Silver và Gold. Bronze giữ dữ liệu thô; Silver chuẩn hóa schema và tách danh sách đầu vào/đầu ra; Gold cung cấp mô hình phân tích.
-- **Công cụ xử lý:** PySpark là công cụ chính, còn Spark và DuckDB có thể được chọn cho từng phần dựa trên thí nghiệm.
-- **Điều phối và vận hành:** Airflow hoặc Lakeflow Jobs điều phối pipeline. Tầng ops và cảnh báo theo dõi trạng thái, chất lượng và lỗi.
-- **Đầu ra phân tích:** dashboard hoặc báo cáo ngắn với ba đến năm kết luận có số liệu. Bảng Gold cung cấp chỉ số theo ngày và giờ.
+This section describes the deployed-code shape as represented in the repository; it does not imply that the production bundle has been deployed.
 
-Các nguyên tắc kiến trúc bắt buộc:
-
-- Mỗi bước ghi dữ liệu phải idempotent: chạy lại cùng batch không tạo bản ghi trùng.
-- Schema ở Silver và Gold phải được khai báo tường minh, không suy luận schema.
-- Giá trị tiền ở Silver và Gold phải dùng kiểu decimal, không dùng double.
-- Sau khi explode inputs hoặc outputs, phải kiểm tra không nhân đôi dòng giao dịch trước khi tính chỉ số.
-- Tên bảng phải thuộc không gian bronze, silver, gold hoặc ops.
-- Mọi thay đổi logic phải có test; quyết định kiến trúc phải có tài liệu ghi nhận.
-
-## 5. Data lineage
-
-Dòng dữ liệu được định nghĩa như sau:
+The Lakeflow Job task order is:
 
 ```text
-Giao dịch blockchain theo ngày
-  -> Landing: sao chép dữ liệu thô, chỉ đọc từ nguồn
-  -> Bronze: giữ nguyên schema nguồn, tên file và thời điểm nạp
-  -> Silver: chuẩn hóa kiểu, làm sạch, ép date sang kiểu date
-      -> transactions: grain một giao dịch
-      -> tx_inputs: grain txid cộng index của đầu vào
-      -> tx_outputs: grain txid cộng index của đầu ra
-  -> Gold:
-      -> fact_transactions: grain một giao dịch
-      -> dim_date: grain một ngày
-      -> metrics_daily: grain một ngày
-      -> metrics_hourly: grain (ngày, giờ UTC)
-      -> fee_rate_by_script_type: grain (ngày, loại script)
-  -> Dashboard hoặc báo cáo
+copy_from_public_bucket -> bronze -> silver -> silver_quality_checks
+                       -> gold -> gold_quality_checks
 ```
 
-Các quy tắc lineage quan trọng:
+Each downstream pipeline task depends on the preceding task. The schedule is daily at 02:00 UTC, with schedule pause status controlled by the bundle target. The optional copy stage is controlled by the bundle variable `enable_copy`. When it is disabled, confirm that the requested raw partitions already exist in the destination bucket before starting Bronze.
 
-- `txid` là khóa nghiệp vụ dự kiến; một giao dịch không trùng trong cùng ngày.
-- `input_count` phải bằng số phần tử của `inputs`, trừ trường coinbase có `inputs` null trong mẫu.
-- `output_count` phải bằng số phần tử của `outputs`.
-- `fee` phải không âm đối với giao dịch không phải coinbase.
-- `date` phải khớp ngày UTC của `block_timestamp`.
-- Giao dịch coinbase được loại khỏi các chỉ số phí theo quy tắc fee_rate; tỷ lệ coinbase được giữ riêng bằng chỉ số coinbase_share.
+The job sends failure notifications to its configured alert email. Retries are configured on the public-bucket copy task only. All pipeline tasks use serverless environments; the diagnostic task has a separate serverless environment and OAuth M2M configuration. Workspace secrets and service-principal permissions must be configured outside the repository.
 
-Các giá trị null không được thay bằng 0 mặc định. Trong mẫu đã xác minh, giao dịch coinbase có fee và input_value null, trong khi không quan sát thấy fee âm.
+CI runs on pull requests. The production deploy workflow is `workflow_dispatch` and targets the GitHub `prod` environment, where repository administrators can require manual approval. Merging code alone does not run this deploy workflow.
 
-## 6. Các chỉ số chính
+## 6. Data lineage
 
-Các chỉ số dùng chung cho báo cáo:
+```text
+Public Parquet partition: date=YYYY-MM-DD
+  -> copy to own S3 under v1.0/btc/transactions/ and write copy manifest
+  -> bronze.transactions: source columns + source_file + ingested_at
+       grain (date, txid); identical payloads across placements collapsed; conflicting payloads fail
+  -> Silver validation and typed projection
+       -> silver.transactions: grain (date, txid)
+       -> silver.tx_inputs: grain (txid, index)
+       -> silver.tx_outputs: grain (txid, index)
+       -> silver.quarantine: rejected records with reason and provenance
+  -> Silver quality results in ops
+  -> Gold
+       -> gold.fact_transactions: grain (date, txid)
+       -> gold.dim_date: grain date
+       -> gold.metrics_daily: grain date
+       -> gold.metrics_hourly: grain (date, hour_utc)
+       -> gold.fee_rate_by_script_type: grain (date, script_type)
+  -> Gold quality results and pipeline run metrics in ops
+```
 
-| Chỉ số | Công thức hoặc ý nghĩa |
-|---|---|
-| fee_rate | fee chia cho virtual_size; đơn vị BTC/vB; chỉ tính khi không phải coinbase và virtual_size lớn hơn 0 |
-| median_fee_rate_daily | Trung vị fee_rate theo date |
-| p25/p75_fee_rate_daily | Phân vị 25 và 75 của fee_rate theo date |
-| tx_count_daily | Số txid theo ngày; có thể tách coinbase |
-| avg_virtual_size | Trung bình virtual_size |
-| avg_input_count | Trung bình input_count cho giao dịch không phải coinbase |
-| coinbase_share | 100 nhân số coinbase chia cho tổng số giao dịch |
-| fee_rate_by_hour | Trung bình fee_rate theo giờ UTC của block_timestamp |
-| fee_rate_by_script_type | Trung bình fee_rate theo loại trong outputs.type, tách riêng để tránh nhân dòng |
+The key Silver checks include non-null/non-empty `txid`, non-null `block_timestamp`, non-negative non-coinbase fee, and consistency between counts and nested-array lengths. Null values are not automatically converted to zero. The script-type metric removes duplicate `(date, txid, script_type)` pairs before joining so a transaction contributes once per script type.
 
-Múi giờ chuẩn là UTC. Null không được thay bằng 0. Các phân vị là xấp xỉ (`percentile_approx`, accuracy 10000). Bảng theo loại script khử trùng cặp `(date, txid, script_type)` trước khi nối fact để mỗi giao dịch chỉ đóng góp một lần cho mỗi loại.
+## 7. Repository structure
 
-## 7. Nạp một partition ngày vào Bronze
+```text
+.
+├── .github/workflows/       GitHub Actions CI and manual production bundle deployment
+├── agent/                   Read-only diagnostic agent and deterministic evaluation cases
+├── docs/                    Business framing, contracts, metrics, architecture, SQL, and reports
+├── experiments/             Local failure-injection and partition-layout experiments
+├── ingestion/               Public-bucket-to-destination-S3 copy task
+├── ops/                     Run/DQ metric writer and ops table DDL
+├── pipelines/               Bronze, Silver, Gold, shared I/O/schema, and task entrypoint
+├── resources/jobs/          Lakeflow Job bundle definition
+├── sample_data/             Local Parquet sample data
+└── tests/                   Unit, quality, idempotency, and backfill tests
+```
 
-Chạy lệnh sau từ thư mục gốc repository, với `S3_BUCKET` và `AWS_REGION` đã cấu hình trong `.env`:
+Important files: `databricks.yml` defines bundle targets and variables; `resources/jobs/daily_pipeline.yml` defines the job; `docs/sql/gold_metrics_examples.sql` contains the D1–D4 queries; `ops/sql/create_ops_tables.sql` creates operational tables. `docs/RUNBOOK.md` currently has no content. `docs/limitations.md` does not exist; limitations are described in this README and `docs/data_contract.md`.
+
+## 9. How to run
+
+### Prerequisites
+
+- Python 3.11 is the version configured for GitHub CI. A compatible Python 3.x, Java runtime, PySpark, and Delta Lake are needed for local Spark work.
+- Install dependencies from `requirements.txt`; install `ruff` separately for linting.
+- For S3-backed local runs: an AWS destination bucket in `us-east-2`, permission to read the public source and write only to your own bucket, and AWS credentials supplied outside source control.
+- For Databricks: workspace access, Databricks CLI authentication, bundle permissions, serverless task support, and the job's external secret/identity permissions. Never put AWS keys, OAuth client secrets, or tokens in this README, YAML, or Git.
+- Ops tables must exist in the target catalog before tasks that record run or DQ results execute. Review `ops/sql/create_ops_tables.sql` and apply it through an approved workspace process.
+
+### Configuration without real secrets
+
+The repository currently has no `.env.example`. For local S3 execution, `pipelines/bronze/load_transactions.py` and the ingestion script read `S3_BUCKET` and `AWS_REGION`; AWS credentials may use the standard `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables. Set these in your shell or an **untracked local `.env`**. Do not commit `.env` or credentials.
+
+The bundle variables include `workspace_host`, `alert_email`, `enable_copy`, `s3_bucket`, `aws_region`, `schedule_pause_status`, `max_fee_rate`, `diagnostic_client_id`, and `row_drop_threshold_percent`. Production deployment also reads GitHub environment variables/secrets in `.github/workflows/deploy.yml`. The diagnostic task references a Databricks secret for its OAuth client secret; configure that secret and permissions in the workspace, never in GitHub variables or this file.
+
+### Local checks and small fixtures
+
+The repository has no supported whole-pipeline local command that reads a checked-in small Parquet sample end to end. Use the Spark unit tests and local experiments as the small-fixture path; they do not access AWS:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pytest tests/unit -q
+python -m pytest tests/idempotency tests/backfill tests/quality -q
+python -m pytest experiments/failure_injection/test_failure_injection.py -q
+ruff check .
+```
+
+For a local Bronze run against a date already copied to your own S3 (this reads S3 and writes your own bucket, so it is not an offline sample run), configure `S3_BUCKET`, `AWS_REGION`, and credentials, then run:
 
 ```powershell
 python -m pipelines.bronze.load_transactions --date 2026-12-19
 ```
 
-Pipeline đọc `s3a://<S3_BUCKET>/v1.0/btc/transactions/date=<YYYY-MM-DD>/` bằng `TRANSACTIONS_SCHEMA`, giữ nguyên các giá trị nghiệp vụ và chỉ bổ sung `source_file` cùng `ingested_at`. Kết quả được ghi vào bảng `bronze.transactions`, tại `s3a://<S3_BUCKET>/bronze/transactions`, phân vùng theo `date`. MERGE theo `(date, txid)` cập nhật khóa trùng và thêm khóa mới; dòng không có trong batch mới được giữ lại.
+### Validate, deploy, and run the Lakeflow job
 
-Môi trường chạy cần có phiên bản PySpark tương thích với Delta Lake, cùng Hadoop S3A và thông tin xác thực AWS được cấu hình bên ngoài mã nguồn.
-
-## 8. Tạo các bảng Gold cho một ngày
+From the repository root, authenticate the Databricks CLI to the intended workspace, provide required bundle variables through your local secure environment, then:
 
 ```powershell
-python -m pipelines.gold.build_gold --date 2026-12-19
+databricks bundle validate --target dev
+databricks bundle deploy --target dev
+databricks bundle run --target dev daily_pipeline
 ```
 
-Pipeline đọc `silver.transactions` và `silver.tx_outputs`, sau đó ghi `gold.fact_transactions`, `gold.dim_date`, `gold.metrics_daily`, `gold.metrics_hourly` và `gold.fee_rate_by_script_type` vào các đường dẫn tương ứng dưới `s3a://<S3_BUCKET>/gold/`. Khi chạy lại, pipeline thay partition của ngày đó ở từng bảng Gold.
-
-## 9. Kiểm tra chất lượng Gold
-
-Sau khi tạo các bảng Gold, chạy kiểm tra cho khoảng ngày cần xác nhận:
+The current job defaults `start_date` and `end_date` to the job start date, then applies `date_offset_days=-1`; scheduled runs therefore process the prior day. For an explicit range, pass job parameters and set offset to zero:
 
 ```powershell
-python -m pipelines.quality.gold_checks --start-date 2026-12-19 --end-date 2026-12-19
+databricks bundle run --target dev --params start_date=2026-12-18,end_date=2026-12-20,date_offset_days=0 daily_pipeline
 ```
 
-Các kết quả được ghi vào `ops.quality_results`. Trước lần chạy đầu, tạo bảng vận hành bằng `ops/sql/create_ops_tables.sql`. Lỗi severity `error` làm task thất bại; biến động ngày qua ngày vượt ngưỡng chỉ được ghi log với severity `warn`. Có thể cấu hình `--max-fee-rate` (BTC/vB, mặc định `0.00001`) và `--deviation-threshold-percent` (mặc định `50`). Khi cần retry idempotent cùng một lần chạy, truyền lại cùng `--run-id`.
+This runs the complete job, including copy when `enable_copy=true`. Check that the date partitions exist in your bucket before setting `enable_copy=false`.
 
-## 10. Phạm vi và giới hạn
+### Production deployment
 
-- Dữ liệu không có thời điểm phát giao dịch vào mempool, nên không đo được thời gian chờ xác nhận.
-- Dữ liệu không có giá USD nên không kết luận về giá thị trường.
-- Dữ liệu on-chain không chứa thông tin khách hàng hay doanh thu của đơn vị thanh toán.
-- Nguồn dữ liệu được mô tả là thử nghiệm, không cam kết SLA và không dùng cho quyết định tài chính thật.
-- Phần định dạng bảng, cách phân vùng và lựa chọn Spark/DuckDB vẫn là quyết định kiến trúc chờ hoàn thiện bằng thí nghiệm.
+The checked-in production workflow is manual (`workflow_dispatch`); it validates and deploys the bundle to `prod`. Configure GitHub `prod` environment variables/secrets and any required approval rules before dispatching it. Review the workflow and resolved target values before deployment. This README does not claim that the production bundle is currently deployed.
+
+## 11. Results
+
+Only measured results documented in the repository are included here. They are sample/local results, not production service-level or business outcomes.
+
+### Sample profile
+
+- One local Parquet partition contained **537,238 rows**.
+- It contained **133 coinbase rows**; their `fee`, `input_value`, and `inputs` values were null.
+- `date` matched the repository's UTC interpretation of `block_timestamp` on **537,238 of 537,238 rows** in that sample.
+- `input_count` matched `len(inputs)` on **537,105 rows**; **133** coinbase rows could not be compared because `inputs` was null.
+- No negative fee was observed in the sample.
+
+### Local test and experiment results in reports
+
+- `docs/reports/experiments_failure.md` records **6 passed** for an earlier Bronze idempotency/backfill test command and **7 passed** for failure-injection experiments. Its duplicate-row result predates the current block-placement duplicate policy and must be rerun and the report updated before treating it as current evidence.
+- `docs/reports/performance_cost.md` records a synthetic local 20,000-row benchmark. Median one-day query time was **822.452 ms** with no partitioning, **721.889 ms** partitioned by date, and **614.340 ms** with liquid clustering by date. The liquid-cluster run also recorded **5.971 s** for `OPTIMIZE`. These figures are specific to the benchmark environment and are not production conclusions.
+- `docs/reports/agent_evaluation.md` contains only a heading and no measured results. Agent accuracy and cost results are therefore **TODO** here.
+- Business outcomes for D1–D4 and estimated savings have not been reported from a documented Gold dataset: **TODO**.
+
+## 12. Limitations and next steps
+
+- The payment/wallet stakeholder is hypothetical; no real company use case is evidenced.
+- The source data is experimental and has no SLA. Data licensing must be confirmed for uses beyond learning/research.
+- No mempool broadcast time means confirmation waiting time and causal timing savings cannot be measured. There is no USD price data, so the project does not estimate market value or USD cost.
+- Sample profile claims describe one local partition. They do not prove the same constraints for the full public dataset.
+- Databricks Free Edition/serverless capabilities, public S3 access, workspace secret setup, and identity permissions may constrain execution. End-to-end production behavior has not been established by local reports.
+- Late Bronze changes do not automatically rebuild downstream Silver and Gold partitions; operators must rerun the affected date range.
+- There is no BI dashboard and no completed written D1–D4 business report.
+- The local synthetic layout benchmark is too small and unlike the real workload to determine a production table layout.
+- The diagnostic agent uses deterministic keyword rules, not a general-purpose reasoning model. Its output is advisory, always requires human review, and is currently stored only in task output.
